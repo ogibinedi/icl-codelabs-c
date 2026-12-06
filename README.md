@@ -2,13 +2,17 @@
 
 Minimalist native Android C IDE powered by **TinyCC (`tcc -run`)** — built directly on Android (Termux) with zero Gradle overhead, 100% offline compilation, and an interactive terminal for `printf` / `scanf`.
 
+- **Version**: `v0.0.1` ([Changelog](CHANGELOG.md))
 - **Package**: `com.icl.codelabs_c`
 - **Target ABI**: `arm64-v8a` (Android 7.0+ / API 24–34)
 - **APK Size**: ~2.4 MB (includes TinyCC binary + standard C headers)
 
 <p align="left">
   <a href="https://github.com/ogibinedi/icl-codelabs-c/raw/main/codelabs-c-android/CodelabsC-arm64.apk">
-    <img src="https://img.shields.io/badge/Download_APK-CodelabsC--arm64.apk-008800?style=for-the-badge&logo=android&logoColor=white" alt="Download APK" />
+    <img src="https://img.shields.io/badge/Download_APK-v0.0.1-008800?style=for-the-badge&logo=android&logoColor=white" alt="Download APK v0.0.1" />
+  </a>
+  <a href="CHANGELOG.md">
+    <img src="https://img.shields.io/badge/Changelog-v0.0.1-555555?style=for-the-badge&logo=github&logoColor=white" alt="Changelog" />
   </a>
   <a href="#c-learning-resources">
     <img src="https://img.shields.io/badge/Learn_C-Official_Docs_%26_Tutorials-0000AA?style=for-the-badge&logo=c&logoColor=white" alt="Learn C Programming" />

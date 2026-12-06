@@ -3,6 +3,7 @@ package com.icl.codelabs_c.presentation.ui;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -265,6 +266,7 @@ public final class MainActivity extends Activity implements IdeContract.View {
         if (win != null) {
             win.setStatusBarColor(p.statusBarBg);
             win.setNavigationBarColor(p.termBg);
+            win.setBackgroundDrawable(new ColorDrawable(p.termBg));
         }
         rootLayout.setBackgroundColor(p.editorBg);
         topBar.setBackgroundColor(p.topBarBg);
