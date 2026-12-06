@@ -6,6 +6,15 @@ Minimalist native Android C IDE powered by **TinyCC (`tcc -run`)** — built dir
 - **Target ABI**: `arm64-v8a` (Android 7.0+ / API 24–34)
 - **APK Size**: ~2.4 MB (includes TinyCC binary + standard C headers)
 
+<p align="left">
+  <a href="https://github.com/ogibinedi/icl-codelabs-c/raw/main/codelabs-c-android/CodelabsC-arm64.apk">
+    <img src="https://img.shields.io/badge/Download_APK-CodelabsC--arm64.apk-008800?style=for-the-badge&logo=android&logoColor=white" alt="Download APK" />
+  </a>
+  <a href="https://github.com/ogibinedi/icl-codelabs-c/raw/main/C%20Programming%20Language%20-%202nd%20Edition.pdf">
+    <img src="https://img.shields.io/badge/Download_Ebook-C_Programming_2nd_Ed-0000AA?style=for-the-badge&logo=academia&logoColor=white" alt="Download Ebook PDF" />
+  </a>
+</p>
+
 ## Screenshots
 
 <p align="center">
@@ -81,4 +90,4 @@ Then open `CodelabsC-arm64.apk` from your Android File Manager.
 ## Reference Book
 
 Included in this repository root:
-- [C Programming Language - 2nd Edition.pdf](C%20Programming%20Language%20-%202nd%20Edition.pdf)
+- [C Programming Language - 2nd Edition.pdf](https://github.com/ogibinedi/icl-codelabs-c/raw/main/C%20Programming%20Language%20-%202nd%20Edition.pdf) (Direct Download)
