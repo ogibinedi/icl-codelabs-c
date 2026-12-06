@@ -1,0 +1,5 @@
+codelabs-c-android/build/
+codelabs-c-android/tools/android.jar
+codelabs-c-android/tools/debug.keystore
+*.idsig
+.DS_Store

@@ -1,0 +1,84 @@
+# Codelabs C
+
+Minimalist native Android C IDE powered by **TinyCC (`tcc -run`)** — built directly on Android (Termux) with zero Gradle overhead, 100% offline compilation, and an interactive terminal for `printf` / `scanf`.
+
+- **Package**: `com.icl.codelabs_c`
+- **Target ABI**: `arm64-v8a` (Android 7.0+ / API 24–34)
+- **APK Size**: ~2.4 MB (includes TinyCC binary + standard C headers)
+
+## Screenshots
+
+<p align="center">
+  <img src="sc_codelabs_01.png" alt="Codelabs C Screenshot 1" width="45%" />
+  <img src="sc_codelabs_02.png" alt="Codelabs C Screenshot 2" width="45%" />
+</p>
+
+## Features
+
+- **Minimalist Retro & Dark Themes**: Toggle between **Classic Blue** and **Dark** themes.
+- **C Code Editor**:
+  - Pixel-aligned line numbers
+  - Real-time C syntax highlighting (keywords, types, functions, preprocessor directives, strings, numbers, comments)
+  - Auto-indent & smart Enter inside `{}` blocks
+  - Auto-close brackets & quotes (`{}`, `()`, `[]`, `""`, `''`)
+  - **Undo / Redo** (`↶` / `↷`) with cursor restoration
+  - **Adjustable Font Size** (11sp – 20sp, saved across sessions, scales editor, gutter & terminal)
+- **Offline C Auto-Suggestion**:
+  - Suggests `#include <...>`, C keywords, types, standard library functions (`printf()`, `scanf()`, `malloc()`, `sqrt()`, etc.), and identifiers from the current file
+  - Select suggestions with `↑` / `↓` and press **Enter** (or `↵`) to accept
+- **Quick Navigation & Symbol Bar**: One-tap `↶`, `↷`, `←`, `→`, `↑`, `↓`, `TAB`, `{ }`, `( )`, `;`, `#`, `"`, `'`, `< >`, `&`, `*`, `=`, `/`, `%`, `\n`
+- **Bundled TinyCC (`tcc -run`)**: Instant in-memory C compile & execute with bundled standard C headers and `-lm` math library
+- **Interactive Terminal**: Real-time `stdout`/`stderr` streaming, unbuffered I/O for `scanf`/`fgets`, `STOP` button to kill running programs, and expandable/collapsible panel
+- **Workspace, Export/Import & Templates**: Create, open, save, delete, and **Export / Import `.c` files** via Android Storage Access Framework (no storage permissions required), plus built-in starter templates
+
+## Architecture
+
+The Android app follows **Clean Architecture** and **DRY** principles under `codelabs-c-android/src/com/icl/codelabs_c/`:
+
+```text
+codelabs-c-android/
+├── AndroidManifest.xml
+├── build.sh                        # Standalone Termux build script (aapt2 + javac + d8 + zipalign + apksigner)
+├── assets/
+│   └── tcc_sysroot.zip             # Bundled TinyCC runtime & standard C headers
+├── lib/arm64-v8a/
+│   ├── libtcc.so
+│   └── libtcc_bin.so               # TinyCC executable
+├── res/                            # Strings, styles, vector launcher icon
+└── src/com/icl/codelabs_c/
+    ├── domain/                     # Pure Java entities & port interfaces (no Android imports)
+    │   ├── model/                  # SourceFile, CodeTemplate, CompletionItem
+    │   └── port/                   # WorkspaceRepository, PreferencesRepository, CompilerRunner, AutoCompleteEngine
+    ├── data/                       # Concrete adapters (filesystem, SharedPreferences, TinyCC runner, C autocomplete)
+    └── presentation/               # MVP presenter, ThemePalette, modular UI views & UiFactory
+```
+
+## Build Directly on Android (Termux)
+
+### Prerequisites
+
+```bash
+pkg install -y openjdk-21 aapt aapt2 d8 apksigner tcc
+```
+
+### Build & Sign APK
+
+```bash
+cd codelabs-c-android
+./build.sh
+```
+
+The signed APK is generated at `codelabs-c-android/CodelabsC-arm64.apk`.
+
+### Install on Device
+
+```bash
+cp codelabs-c-android/CodelabsC-arm64.apk /sdcard/Download/
+```
+
+Then open `CodelabsC-arm64.apk` from your Android File Manager.
+
+## Reference Book
+
+Included in this repository root:
+- [C Programming Language - 2nd Edition.pdf](C%20Programming%20Language%20-%202nd%20Edition.pdf)

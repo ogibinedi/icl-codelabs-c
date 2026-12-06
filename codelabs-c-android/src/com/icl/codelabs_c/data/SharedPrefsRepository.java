@@ -1,0 +1,53 @@
+package com.icl.codelabs_c.data;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import com.icl.codelabs_c.domain.port.PreferencesRepository;
+
+public final class SharedPrefsRepository implements PreferencesRepository {
+
+    private static final String PREFS_NAME = "codelabs_c_prefs";
+    private static final String KEY_THEME = "theme";
+    private static final String KEY_LAST_FILE = "last_file";
+    private static final String KEY_FONT_SIZE = "font_size_sp";
+    private static final float DEFAULT_FONT_SIZE_SP = 14f;
+
+    private final SharedPreferences prefs;
+
+    public SharedPrefsRepository(Context context) {
+        this.prefs = context.getApplicationContext()
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+    }
+
+    @Override
+    public String getThemeName() {
+        return prefs.getString(KEY_THEME, "Classic Blue");
+    }
+
+    @Override
+    public void setThemeName(String themeName) {
+        prefs.edit().putString(KEY_THEME, themeName).apply();
+    }
+
+    @Override
+    public String getLastOpenedFile() {
+        return prefs.getString(KEY_LAST_FILE, "main.c");
+    }
+
+    @Override
+    public void setLastOpenedFile(String fileName) {
+        prefs.edit().putString(KEY_LAST_FILE, fileName).apply();
+    }
+
+    @Override
+    public float getFontSizeSp() {
+        return prefs.getFloat(KEY_FONT_SIZE, DEFAULT_FONT_SIZE_SP);
+    }
+
+    @Override
+    public void setFontSizeSp(float fontSizeSp) {
+        float clamped = Math.max(10f, Math.min(24f, fontSizeSp));
+        prefs.edit().putFloat(KEY_FONT_SIZE, clamped).apply();
+    }
+}
