@@ -17,6 +17,9 @@ Minimalist native Android C IDE powered by **TinyCC (`tcc -run`)** — built dir
   <a href="#c-learning-resources">
     <img src="https://img.shields.io/badge/Learn_C-Official_Docs_%26_Tutorials-0000AA?style=for-the-badge&logo=c&logoColor=white" alt="Learn C Programming" />
   </a>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" alt="MIT License" />
+  </a>
 </p>
 
 ## Screenshots
@@ -101,3 +104,7 @@ Then open `CodelabsC-arm64.apk` from your Android File Manager.
 - **[Beej's Guide to C Programming](https://beej.us/guide/bgc/)** — Free, modern online guide to C programming from fundamentals to advanced topics.
 - **[Learn-C.org](https://www.learn-c.org/)** — Interactive C tutorial for practicing basics step by step.
 - **[W3Schools C Tutorial](https://www.w3schools.com/c/)** — Beginner-friendly structured C programming tutorial with examples.
+
+## License
+
+This project is licensed under the [MIT License](LICENSE). Bundled [TinyCC](https://bellard.org/tcc/) binaries and runtime headers remain under their respective open-source licenses (LGPL).
