@@ -10,8 +10,8 @@ Minimalist native Android C IDE powered by **TinyCC (`tcc -run`)** — built dir
   <a href="https://github.com/ogibinedi/icl-codelabs-c/raw/main/codelabs-c-android/CodelabsC-arm64.apk">
     <img src="https://img.shields.io/badge/Download_APK-CodelabsC--arm64.apk-008800?style=for-the-badge&logo=android&logoColor=white" alt="Download APK" />
   </a>
-  <a href="https://github.com/ogibinedi/icl-codelabs-c/raw/main/C%20Programming%20Language%20-%202nd%20Edition.pdf">
-    <img src="https://img.shields.io/badge/Download_Ebook-C_Programming_2nd_Ed-0000AA?style=for-the-badge&logo=academia&logoColor=white" alt="Download Ebook PDF" />
+  <a href="#c-learning-resources">
+    <img src="https://img.shields.io/badge/Learn_C-Official_Docs_%26_Tutorials-0000AA?style=for-the-badge&logo=c&logoColor=white" alt="Learn C Programming" />
   </a>
 </p>
 
@@ -87,7 +87,13 @@ cp codelabs-c-android/CodelabsC-arm64.apk /sdcard/Download/
 
 Then open `CodelabsC-arm64.apk` from your Android File Manager.
 
-## Reference Book
+## C Learning Resources
 
-Included in this repository root:
-- [C Programming Language - 2nd Edition.pdf](https://github.com/ogibinedi/icl-codelabs-c/raw/main/C%20Programming%20Language%20-%202nd%20Edition.pdf) (Direct Download)
+> A dedicated C programming ebook for Codelabs C is currently being written. In the meantime, you can use these official references and tutorials to learn C:
+
+- **[cppreference — C Reference](https://en.cppreference.com/w/c)** — Comprehensive reference for the ISO C language and standard library.
+- **[GNU C Reference Manual](https://www.gnu.org/software/gnu-c-manual/gnu-c-manual.html)** — Official GNU reference manual covering C syntax, types, and language constructs.
+- **[ISO/IEC JTC1/SC22/WG14 (C Standards Committee)](https://www.open-std.org/jtc1/sc22/wg14/)** — Official portal for the ISO C standard working group and specifications.
+- **[Beej's Guide to C Programming](https://beej.us/guide/bgc/)** — Free, modern online guide to C programming from fundamentals to advanced topics.
+- **[Learn-C.org](https://www.learn-c.org/)** — Interactive C tutorial for practicing basics step by step.
+- **[W3Schools C Tutorial](https://www.w3schools.com/c/)** — Beginner-friendly structured C programming tutorial with examples.

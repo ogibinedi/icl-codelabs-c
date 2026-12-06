@@ -9,11 +9,14 @@ import com.icl.codelabs_c.domain.port.CompilerRunner;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public final class TccCompilerRunner implements CompilerRunner {
 
@@ -24,6 +27,7 @@ public final class TccCompilerRunner implements CompilerRunner {
 
     private volatile Process activeProcess;
     private volatile OutputStream processStdin;
+    private final AtomicInteger runGeneration = new AtomicInteger();
 
     public TccCompilerRunner(Context context) {
         this.appContext = context.getApplicationContext();
@@ -51,7 +55,8 @@ public final class TccCompilerRunner implements CompilerRunner {
     @Override
     public void run(File sourceFile, Listener listener) {
         stop();
-        new Thread(() -> executeProcess(sourceFile, listener)).start();
+        final int generation = runGeneration.get();
+        new Thread(() -> executeProcess(sourceFile, listener, generation)).start();
     }
 
     @Override
@@ -70,9 +75,13 @@ public final class TccCompilerRunner implements CompilerRunner {
 
     @Override
     public void stop() {
-        Process proc = activeProcess;
-        activeProcess = null;
-        processStdin = null;
+        Process proc;
+        synchronized (this) {
+            runGeneration.incrementAndGet();
+            proc = activeProcess;
+            activeProcess = null;
+            processStdin = null;
+        }
         if (proc != null) {
             try {
                 proc.destroyForcibly();
@@ -93,12 +102,12 @@ public final class TccCompilerRunner implements CompilerRunner {
         }
     }
 
-    private void executeProcess(File sourceFile, Listener listener) {
+    private void executeProcess(File sourceFile, Listener listener, int generation) {
         try {
             String nativeDir = appContext.getApplicationInfo().nativeLibraryDir;
             File tccBin = new File(nativeDir, "libtcc_bin.so");
             if (!tccBin.exists()) {
-                mainHandler.post(() -> {
+                postIfCurrent(generation, () -> {
                     listener.onOutputReceived(
                             "Error: biner TinyCC tidak ditemukan di " + tccBin.getAbsolutePath() + "\n", true);
                     listener.onExecutionFinished(-1);
@@ -111,13 +120,19 @@ public final class TccCompilerRunner implements CompilerRunner {
             configureLibraryPath(pb.environment(), nativeDir);
 
             Process proc = pb.start();
-            activeProcess = proc;
-            processStdin = proc.getOutputStream();
+            synchronized (this) {
+                if (generation != runGeneration.get()) {
+                    proc.destroyForcibly();
+                    return;
+                }
+                activeProcess = proc;
+                processStdin = proc.getOutputStream();
+            }
 
-            mainHandler.post(listener::onExecutionStarted);
+            postIfCurrent(generation, listener::onExecutionStarted);
 
-            Thread stdoutThread = new Thread(() -> relayStream(proc.getInputStream(), false, listener));
-            Thread stderrThread = new Thread(() -> relayStream(proc.getErrorStream(), true, listener));
+            Thread stdoutThread = new Thread(() -> relayStream(proc.getInputStream(), false, listener, generation));
+            Thread stderrThread = new Thread(() -> relayStream(proc.getErrorStream(), true, listener, generation));
             stdoutThread.start();
             stderrThread.start();
 
@@ -129,11 +144,15 @@ public final class TccCompilerRunner implements CompilerRunner {
                 activeProcess = null;
                 processStdin = null;
             }
-            mainHandler.post(() -> listener.onExecutionFinished(exitCode));
+            postIfCurrent(generation, () -> listener.onExecutionFinished(exitCode));
         } catch (Exception e) {
-            activeProcess = null;
-            processStdin = null;
-            mainHandler.post(() -> {
+            synchronized (this) {
+                if (generation == runGeneration.get()) {
+                    activeProcess = null;
+                    processStdin = null;
+                }
+            }
+            postIfCurrent(generation, () -> {
                 listener.onOutputReceived("Execution error: " + e.getMessage() + "\n", true);
                 listener.onExecutionFinished(-1);
             });
@@ -163,13 +182,36 @@ public final class TccCompilerRunner implements CompilerRunner {
         env.put("LD_LIBRARY_PATH", value);
     }
 
-    private void relayStream(InputStream stream, boolean isError, Listener listener) {
-        byte[] buffer = new byte[1024];
-        try {
+    private void postIfCurrent(int generation, Runnable action) {
+        mainHandler.post(() -> {
+            if (generation == runGeneration.get()) action.run();
+        });
+    }
+
+    private void relayStream(InputStream stream, boolean isError, Listener listener, int generation) {
+        final StringBuilder pending = new StringBuilder();
+        final boolean[] flushQueued = {false};
+        char[] buffer = new char[1024];
+        try (Reader reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
             int read;
-            while ((read = stream.read(buffer)) != -1) {
-                String chunk = new String(buffer, 0, read, StandardCharsets.UTF_8);
-                mainHandler.post(() -> listener.onOutputReceived(chunk, isError));
+            while ((read = reader.read(buffer)) != -1) {
+                boolean shouldQueue;
+                synchronized (pending) {
+                    pending.append(buffer, 0, read);
+                    shouldQueue = !flushQueued[0];
+                    flushQueued[0] = true;
+                }
+                if (shouldQueue) {
+                    postIfCurrent(generation, () -> {
+                        String chunk;
+                        synchronized (pending) {
+                            chunk = pending.toString();
+                            pending.setLength(0);
+                            flushQueued[0] = false;
+                        }
+                        listener.onOutputReceived(chunk, isError);
+                    });
+                }
             }
         } catch (IOException ignored) {
         }

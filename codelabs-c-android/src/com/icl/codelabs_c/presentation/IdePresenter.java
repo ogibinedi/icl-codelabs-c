@@ -98,6 +98,8 @@ public final class IdePresenter implements IdeContract.Presenter, CompilerRunner
     @Override
     public void onStopClicked() {
         compiler.stop();
+        view.setRunningState(false);
+        view.setTerminalStatus("STOPPED");
         view.appendTerminal("\n[Dihentikan oleh pengguna]\n", OutputType.STDERR);
     }
 

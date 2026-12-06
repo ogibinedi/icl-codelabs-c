@@ -38,7 +38,15 @@ public final class TerminalPanelView extends LinearLayout {
     private final EditText inputField;
     private final TextView sendBtn;
 
+    private static final int MAX_BUFFER_CHARS = 100_000;
+    private static final int TRIM_TO_CHARS = 80_000;
+    private static final long RENDER_INTERVAL_MS = 50L;
+
     private final SpannableStringBuilder buffer = new SpannableStringBuilder();
+    private final Runnable renderTask = this::renderBuffer;
+    private boolean renderScheduled = false;
+    private ForegroundColorSpan lastSpan;
+    private OutputType lastType;
     private ThemePalette palette = ThemePalette.CLASSIC_BLUE;
 
     public TerminalPanelView(Context context, Listener listener) {
@@ -190,12 +198,37 @@ public final class TerminalPanelView extends LinearLayout {
         }
         int start = buffer.length();
         buffer.append(text);
-        buffer.setSpan(new ForegroundColorSpan(color), start, buffer.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        int lastStart = lastSpan != null ? buffer.getSpanStart(lastSpan) : -1;
+        if (lastSpan != null && lastType == type && lastStart >= 0) {
+            buffer.setSpan(lastSpan, lastStart, buffer.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        } else {
+            lastSpan = new ForegroundColorSpan(color);
+            lastType = type;
+            buffer.setSpan(lastSpan, start, buffer.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        if (buffer.length() > MAX_BUFFER_CHARS) {
+            buffer.delete(0, buffer.length() - TRIM_TO_CHARS);
+        }
+        scheduleRender();
+    }
+
+    private void scheduleRender() {
+        if (renderScheduled) return;
+        renderScheduled = true;
+        postDelayed(renderTask, RENDER_INTERVAL_MS);
+    }
+
+    private void renderBuffer() {
+        renderScheduled = false;
         outputView.setText(buffer);
         outputScroll.post(() -> outputScroll.fullScroll(View.FOCUS_DOWN));
     }
 
     public void clear() {
+        removeCallbacks(renderTask);
+        renderScheduled = false;
+        lastSpan = null;
+        lastType = null;
         buffer.clear();
         outputView.setText("");
     }
