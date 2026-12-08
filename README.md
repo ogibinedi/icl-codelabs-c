@@ -2,17 +2,17 @@
 
 Minimalist native Android C IDE powered by **TinyCC (`tcc -run`)** — built directly on Android (Termux) with zero Gradle overhead, 100% offline compilation, and an interactive terminal for `printf` / `scanf`.
 
-- **Version**: `v0.0.2` ([Changelog](CHANGELOG.md))
+- **Version**: `v0.0.3` ([Changelog](CHANGELOG.md))
 - **Package**: `com.icl.codelabs_c`
 - **Target ABI**: `arm64-v8a` (Android 7.0+ / API 24–34)
 - **APK Size**: ~2.4 MB (includes TinyCC binary + standard C headers)
 
 <p align="left">
   <a href="https://github.com/ogibinedi/icl-codelabs-c/raw/main/codelabs-c-android/CodelabsC-arm64.apk">
-    <img src="https://img.shields.io/badge/Download_APK-v0.0.2-008800?style=for-the-badge&logo=android&logoColor=white" alt="Download APK v0.0.2" />
+    <img src="https://img.shields.io/badge/Download_APK-v0.0.3-008800?style=for-the-badge&logo=android&logoColor=white" alt="Download APK v0.0.3" />
   </a>
   <a href="CHANGELOG.md">
-    <img src="https://img.shields.io/badge/Changelog-v0.0.2-555555?style=for-the-badge&logo=github&logoColor=white" alt="Changelog" />
+    <img src="https://img.shields.io/badge/Changelog-v0.0.3-555555?style=for-the-badge&logo=github&logoColor=white" alt="Changelog" />
   </a>
   <a href="#c-learning-resources">
     <img src="https://img.shields.io/badge/Learn_C-Official_Docs_%26_Tutorials-0000AA?style=for-the-badge&logo=c&logoColor=white" alt="Learn C Programming" />
@@ -46,6 +46,7 @@ Minimalist native Android C IDE powered by **TinyCC (`tcc -run`)** — built dir
 - **Bundled TinyCC (`tcc -run`)**: Instant in-memory C compile & execute with bundled standard C headers and `-lm` math library
 - **Interactive Terminal**: Real-time `stdout`/`stderr` streaming, unbuffered I/O for `scanf`/`fgets`, `STOP` button to kill running programs, and expandable/collapsible panel
 - **Workspace, Export/Import & Templates**: Create, open, save, delete, and **Export / Import `.c` files** via Android Storage Access Framework (no storage permissions required), plus built-in starter templates
+- **About & In-App Self-Update**: Automatic update notifications on startup, changelog preview, and direct in-app APK download & installation from GitHub
 
 ## Architecture
 

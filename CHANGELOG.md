@@ -2,6 +2,12 @@
 
 All notable changes to **Codelabs C** are documented in this file.
 
+## [v0.0.3] - 2026-12-08
+
+### Added
+- Added an **About & Update** page (`AboutActivity`) displaying app version info, automatic GitHub update checks, release notes from `CHANGELOG.md`, in-app APK download progress with cancellation, and direct Android APK installation via a built-in `ContentProvider` (`ApkUpdateFileProvider`, `GitHubAppUpdater`, `AppUpdateInfo`, `AppUpdater`).
+- Added automatic silent update detection on startup with a dismissible update notification banner, `i●` top bar badge, and file menu indicator (`MainActivity`).
+
 ## [v0.0.2] - 2026-12-08
 
 ### Added

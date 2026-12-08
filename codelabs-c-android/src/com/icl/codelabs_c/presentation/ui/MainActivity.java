@@ -3,9 +3,13 @@ package com.icl.codelabs_c.presentation.ui;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.text.TextUtils;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -19,11 +23,14 @@ import android.widget.Toast;
 import com.icl.codelabs_c.data.CAutoCompleteEngine;
 import com.icl.codelabs_c.data.DocumentIoHelper;
 import com.icl.codelabs_c.data.FileWorkspaceRepository;
+import com.icl.codelabs_c.data.GitHubAppUpdater;
 import com.icl.codelabs_c.data.SharedPrefsRepository;
 import com.icl.codelabs_c.data.TccCompilerRunner;
+import com.icl.codelabs_c.domain.model.AppUpdateInfo;
 import com.icl.codelabs_c.domain.model.CodeTemplate;
 import com.icl.codelabs_c.domain.model.CompletionItem;
 import com.icl.codelabs_c.domain.model.SourceFile;
+import com.icl.codelabs_c.domain.port.AppUpdater;
 import com.icl.codelabs_c.domain.port.AutoCompleteEngine;
 import com.icl.codelabs_c.presentation.IdeContract;
 import com.icl.codelabs_c.presentation.IdePresenter;
@@ -47,13 +54,21 @@ public final class MainActivity extends Activity implements IdeContract.View {
 
     private IdeContract.Presenter presenter;
     private AutoCompleteEngine autoCompleteEngine;
+    private AppUpdater appUpdater;
+    private AppUpdateInfo availableUpdate;
+    private ThemePalette activePalette = ThemePalette.CLASSIC_BLUE;
 
     private LinearLayout rootLayout;
     private LinearLayout topBar;
     private TextView fileBtn;
+    private TextView aboutBtn;
     private TextView themeBtn;
     private TextView runBtn;
     private TextView stopBtn;
+    private LinearLayout updateBanner;
+    private TextView updateBannerText;
+    private TextView updateBannerActionBtn;
+    private TextView updateBannerDismissBtn;
 
     private ScrollView editorScroll;
     private CodeEditorView editorView;
@@ -68,6 +83,7 @@ public final class MainActivity extends Activity implements IdeContract.View {
         super.onCreate(savedInstanceState);
 
         autoCompleteEngine = new CAutoCompleteEngine();
+        appUpdater = new GitHubAppUpdater();
         presenter = new IdePresenter(
                 this,
                 new FileWorkspaceRepository(new File(getFilesDir(), "workspace")),
@@ -77,6 +93,7 @@ public final class MainActivity extends Activity implements IdeContract.View {
 
         buildLayout();
         presenter.start();
+        checkForUpdateSilently();
     }
 
     @Override
@@ -89,6 +106,9 @@ public final class MainActivity extends Activity implements IdeContract.View {
     protected void onDestroy() {
         super.onDestroy();
         presenter.stop();
+        if (appUpdater != null) {
+            appUpdater.shutdown();
+        }
     }
 
     private void buildLayout() {
@@ -97,6 +117,9 @@ public final class MainActivity extends Activity implements IdeContract.View {
 
         topBar = buildTopBar();
         rootLayout.addView(topBar, UiFactory.matchWrap());
+
+        updateBanner = buildUpdateBanner();
+        rootLayout.addView(updateBanner, UiFactory.matchWrap());
 
         editorScroll = new ScrollView(this);
         editorScroll.setFillViewport(true);
@@ -235,10 +258,16 @@ public final class MainActivity extends Activity implements IdeContract.View {
                 UiFactory.dp(this, 8), UiFactory.dp(this, 6));
 
         fileBtn = UiFactory.createMonoButton(this, "main.c ▾", 13f, 10, 7);
+        fileBtn.setEllipsize(TextUtils.TruncateAt.END);
         fileBtn.setOnClickListener(v -> showFileMenu());
         LinearLayout.LayoutParams fileLp = UiFactory.weightedHorizontal(1.0f);
         fileLp.rightMargin = UiFactory.dp(this, 6);
         bar.addView(fileBtn, fileLp);
+
+        aboutBtn = UiFactory.createMonoButton(this, "i", 13f, 10, 7);
+        aboutBtn.setContentDescription("Tentang & Update");
+        aboutBtn.setOnClickListener(v -> openAboutScreen());
+        bar.addView(aboutBtn, UiFactory.wrapWithRightMargin(this, 6));
 
         themeBtn = UiFactory.createMonoButton(this, "Theme", 13f, 10, 7);
         themeBtn.setOnClickListener(v -> presenter.onToggleTheme());
@@ -254,6 +283,37 @@ public final class MainActivity extends Activity implements IdeContract.View {
         bar.addView(stopBtn);
 
         return bar;
+    }
+
+    private LinearLayout buildUpdateBanner() {
+        LinearLayout banner = new LinearLayout(this);
+        banner.setOrientation(LinearLayout.HORIZONTAL);
+        banner.setGravity(Gravity.CENTER_VERTICAL);
+        banner.setPadding(
+                UiFactory.dp(this, 8), UiFactory.dp(this, 5),
+                UiFactory.dp(this, 8), UiFactory.dp(this, 5));
+        banner.setVisibility(View.GONE);
+
+        updateBannerText = new TextView(this);
+        updateBannerText.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        updateBannerText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        updateBannerText.setSingleLine(true);
+        updateBannerText.setEllipsize(TextUtils.TruncateAt.END);
+        updateBannerText.setOnClickListener(v -> openAboutScreen());
+        LinearLayout.LayoutParams textLp = UiFactory.weightedHorizontal(1.0f);
+        textLp.rightMargin = UiFactory.dp(this, 8);
+        banner.addView(updateBannerText, textLp);
+
+        updateBannerActionBtn = UiFactory.createMonoButton(this, "Update", 12f, 8, 4);
+        updateBannerActionBtn.setOnClickListener(v -> openAboutScreen());
+        banner.addView(updateBannerActionBtn, UiFactory.wrapWithRightMargin(this, 6));
+
+        updateBannerDismissBtn = UiFactory.createMonoButton(this, "✕", 12f, 8, 4);
+        updateBannerDismissBtn.setContentDescription("Tutup notifikasi update");
+        updateBannerDismissBtn.setOnClickListener(v -> updateBanner.setVisibility(View.GONE));
+        banner.addView(updateBannerDismissBtn);
+
+        return banner;
     }
 
     private void applyTerminalSize() {
@@ -282,6 +342,7 @@ public final class MainActivity extends Activity implements IdeContract.View {
 
     @Override
     public void applyTheme(ThemePalette p) {
+        activePalette = p;
         Window win = getWindow();
         if (win != null) {
             win.setStatusBarColor(p.statusBarBg);
@@ -292,12 +353,23 @@ public final class MainActivity extends Activity implements IdeContract.View {
         topBar.setBackgroundColor(p.topBarBg);
         fileBtn.setBackgroundColor(p.topBarBtnBg);
         fileBtn.setTextColor(p.topBarBtnText);
+        boolean hasUpdate = availableUpdate != null && availableUpdate.isUpdateAvailable();
+        aboutBtn.setText(hasUpdate ? "i●" : "i");
+        aboutBtn.setBackgroundColor(hasUpdate ? p.runBtnBg : p.topBarBtnBg);
+        aboutBtn.setTextColor(hasUpdate ? p.runBtnText : p.topBarBtnText);
         themeBtn.setBackgroundColor(p.topBarBtnBg);
         themeBtn.setTextColor(p.topBarBtnText);
         runBtn.setBackgroundColor(p.runBtnBg);
         runBtn.setTextColor(p.runBtnText);
         stopBtn.setBackgroundColor(p.stopBtnBg);
         stopBtn.setTextColor(p.stopBtnText);
+
+        updateBanner.setBackgroundColor(p.symbolBarBg);
+        updateBannerText.setTextColor(p.symbolBtnText);
+        updateBannerActionBtn.setBackgroundColor(p.runBtnBg);
+        updateBannerActionBtn.setTextColor(p.runBtnText);
+        updateBannerDismissBtn.setBackgroundColor(p.symbolBtnBg);
+        updateBannerDismissBtn.setTextColor(p.symbolBtnText);
 
         editorScroll.setBackgroundColor(p.editorBg);
         editorView.applyTheme(p);
@@ -369,8 +441,9 @@ public final class MainActivity extends Activity implements IdeContract.View {
         int fontIdx = 5;
         int templateStart = 6;
         int deleteIdx = templateStart + templates.length;
+        int aboutIdx = deleteIdx + 1;
 
-        String[] options = new String[deleteIdx + 1];
+        String[] options = new String[aboutIdx + 1];
         options[0] = "Simpan File";
         options[1] = "Buat File Baru (.c)";
         options[2] = "Buka File...";
@@ -381,6 +454,9 @@ public final class MainActivity extends Activity implements IdeContract.View {
             options[templateStart + i] = "Template: " + templates[i].getTitle();
         }
         options[deleteIdx] = "Hapus File Ini";
+        options[aboutIdx] = (availableUpdate != null && availableUpdate.isUpdateAvailable())
+                ? "Tentang & Update (v" + availableUpdate.getLatestVersion() + " tersedia!)"
+                : "Tentang & Update";
 
         new AlertDialog.Builder(this)
                 .setTitle("File: " + presenter.getCurrentFileName())
@@ -399,6 +475,8 @@ public final class MainActivity extends Activity implements IdeContract.View {
                         showFontSizeDialog();
                     } else if (which == deleteIdx) {
                         confirmDeleteCurrentFile();
+                    } else if (which == aboutIdx) {
+                        openAboutScreen();
                     } else {
                         presenter.onApplyTemplate(templates[which - templateStart]);
                     }
@@ -484,5 +562,37 @@ public final class MainActivity extends Activity implements IdeContract.View {
                 .setPositiveButton("Hapus", (d, w) -> presenter.onDeleteCurrentFile())
                 .setNegativeButton("Batal", null)
                 .show();
+    }
+
+    private String getInstalledVersionName() {
+        try {
+            PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            if (pi.versionName != null && !pi.versionName.isEmpty()) {
+                return AppUpdateInfo.normalizeVersion(pi.versionName);
+            }
+        } catch (Exception ignored) {
+        }
+        return "0.0.1";
+    }
+
+    private void checkForUpdateSilently() {
+        appUpdater.checkForUpdateAsync(getInstalledVersionName(), new AppUpdater.CheckCallback() {
+            @Override
+            public void onSuccess(AppUpdateInfo info) {
+                if (isFinishing() || isDestroyed() || !info.isUpdateAvailable()) return;
+                availableUpdate = info;
+                updateBannerText.setText("Update v" + info.getLatestVersion() + " tersedia");
+                updateBanner.setVisibility(View.VISIBLE);
+                applyTheme(activePalette);
+            }
+
+            @Override
+            public void onError(String message) {
+            }
+        });
+    }
+
+    private void openAboutScreen() {
+        startActivity(AboutActivity.createIntent(this, availableUpdate));
     }
 }
