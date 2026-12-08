@@ -11,6 +11,9 @@ public final class SharedPrefsRepository implements PreferencesRepository {
     private static final String KEY_THEME = "theme";
     private static final String KEY_LAST_FILE = "last_file";
     private static final String KEY_FONT_SIZE = "font_size_sp";
+    private static final String KEY_WORD_WRAP = "word_wrap";
+    private static final String KEY_WARNINGS = "compiler_warnings";
+    private static final String KEY_RUN_ARGS = "run_args";
     private static final float DEFAULT_FONT_SIZE_SP = 14f;
 
     private final SharedPreferences prefs;
@@ -49,5 +52,35 @@ public final class SharedPrefsRepository implements PreferencesRepository {
     public void setFontSizeSp(float fontSizeSp) {
         float clamped = Math.max(10f, Math.min(24f, fontSizeSp));
         prefs.edit().putFloat(KEY_FONT_SIZE, clamped).apply();
+    }
+
+    @Override
+    public boolean isWordWrapEnabled() {
+        return prefs.getBoolean(KEY_WORD_WRAP, false);
+    }
+
+    @Override
+    public void setWordWrapEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_WORD_WRAP, enabled).apply();
+    }
+
+    @Override
+    public boolean isWarningsEnabled() {
+        return prefs.getBoolean(KEY_WARNINGS, false);
+    }
+
+    @Override
+    public void setWarningsEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_WARNINGS, enabled).apply();
+    }
+
+    @Override
+    public String getRunArgs() {
+        return prefs.getString(KEY_RUN_ARGS, "");
+    }
+
+    @Override
+    public void setRunArgs(String args) {
+        prefs.edit().putString(KEY_RUN_ARGS, args == null ? "" : args).apply();
     }
 }

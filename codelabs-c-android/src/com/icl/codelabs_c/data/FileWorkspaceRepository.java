@@ -70,6 +70,16 @@ public final class FileWorkspaceRepository implements WorkspaceRepository {
     }
 
     @Override
+    public boolean rename(String oldName, String newName) {
+        if (oldName == null || !exists(oldName)) return false;
+        String sanitized = sanitizeName(newName);
+        if (sanitized.isEmpty() || oldName.equals(sanitized) || exists(sanitized)) {
+            return false;
+        }
+        return resolvePhysicalFile(oldName).renameTo(resolvePhysicalFile(sanitized));
+    }
+
+    @Override
     public boolean delete(String fileName) {
         return resolvePhysicalFile(fileName).delete();
     }

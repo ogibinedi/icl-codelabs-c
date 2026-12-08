@@ -1,13 +1,18 @@
 package com.icl.codelabs_c.presentation;
 
 import com.icl.codelabs_c.domain.model.CodeTemplate;
+import com.icl.codelabs_c.domain.model.CompilerDiagnostic;
+import com.icl.codelabs_c.domain.model.CompilerOptions;
 import com.icl.codelabs_c.domain.model.SourceFile;
 import com.icl.codelabs_c.domain.port.CompilerRunner;
 import com.icl.codelabs_c.domain.port.PreferencesRepository;
 import com.icl.codelabs_c.domain.port.WorkspaceRepository;
+import com.icl.codelabs_c.domain.util.TccDiagnosticParser;
 import com.icl.codelabs_c.presentation.IdeContract.OutputType;
 import com.icl.codelabs_c.presentation.theme.ThemePalette;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 public final class IdePresenter implements IdeContract.Presenter, CompilerRunner.Listener {
@@ -19,7 +24,12 @@ public final class IdePresenter implements IdeContract.Presenter, CompilerRunner
 
     private ThemePalette currentTheme;
     private SourceFile activeFile;
+    private String savedContent = "";
+    private boolean isDirty = false;
     private boolean compilerReady = false;
+
+    private final StringBuilder stderrLineBuffer = new StringBuilder();
+    private final List<CompilerDiagnostic> runDiagnostics = new ArrayList<>();
 
     public IdePresenter(
             IdeContract.View view,
@@ -37,6 +47,7 @@ public final class IdePresenter implements IdeContract.Presenter, CompilerRunner
         currentTheme = ThemePalette.byName(prefs.getThemeName());
         view.applyTheme(currentTheme);
         view.applyFontSize(prefs.getFontSizeSp());
+        view.applyWordWrap(prefs.isWordWrapEnabled());
 
         String lastFile = prefs.getLastOpenedFile();
         if (!workspace.exists(lastFile)) {
@@ -78,6 +89,57 @@ public final class IdePresenter implements IdeContract.Presenter, CompilerRunner
     }
 
     @Override
+    public void onToggleWordWrap() {
+        boolean next = !prefs.isWordWrapEnabled();
+        prefs.setWordWrapEnabled(next);
+        view.applyWordWrap(next);
+        view.showToast("Word Wrap: " + (next ? "ON" : "OFF"));
+    }
+
+    @Override
+    public boolean isWordWrapEnabled() {
+        return prefs.isWordWrapEnabled();
+    }
+
+    @Override
+    public void onToggleWarnings() {
+        boolean next = !prefs.isWarningsEnabled();
+        prefs.setWarningsEnabled(next);
+        view.showToast("Compiler Warnings (-W): " + (next ? "ON" : "OFF"));
+    }
+
+    @Override
+    public boolean isWarningsEnabled() {
+        return prefs.isWarningsEnabled();
+    }
+
+    @Override
+    public String getRunArgs() {
+        return prefs.getRunArgs();
+    }
+
+    @Override
+    public void onRunArgsChanged(String rawArgs) {
+        prefs.setRunArgs(rawArgs);
+    }
+
+    @Override
+    public void onRunWithArgs(String rawArgs) {
+        prefs.setRunArgs(rawArgs);
+        onRunClicked();
+    }
+
+    @Override
+    public void onEditorTextChanged(String currentText) {
+        if (activeFile == null) return;
+        boolean nowDirty = !savedContent.equals(currentText);
+        if (nowDirty != isDirty) {
+            isDirty = nowDirty;
+            view.updateFileHeader(activeFile.getName(), isDirty);
+        }
+    }
+
+    @Override
     public void onSaveClicked() {
         persistActiveFile(true);
     }
@@ -88,11 +150,35 @@ public final class IdePresenter implements IdeContract.Presenter, CompilerRunner
             view.showToast("TinyCC masih disiapkan, tunggu sebentar...");
             return;
         }
+        if (activeFile == null) return;
+        if (activeFile.getName().endsWith(".h")) {
+            view.showToast("File .h adalah header. Buka file .c untuk menjalankan program.");
+            return;
+        }
         persistActiveFile(false);
+        stderrLineBuffer.setLength(0);
+        runDiagnostics.clear();
+        view.updateDiagnostics(Collections.emptyList());
+
+        boolean warnings = prefs.isWarningsEnabled();
+        List<String> args = CompilerOptions.parseArgs(prefs.getRunArgs());
+        CompilerOptions options = new CompilerOptions(warnings, args);
+
         view.ensureTerminalVisible();
         view.clearTerminal();
-        view.appendTerminal("$ tcc -run " + activeFile.getName() + "\n", OutputType.SYSTEM);
-        compiler.run(workspace.resolvePhysicalFile(activeFile.getName()), this);
+        StringBuilder cmdEcho = new StringBuilder("$ tcc");
+        if (warnings) {
+            cmdEcho.append(" -W...");
+        }
+        cmdEcho.append(" -run ").append(activeFile.getName());
+        String formattedArgs = CompilerOptions.formatArgsForDisplay(args);
+        if (!formattedArgs.isEmpty()) {
+            cmdEcho.append(' ').append(formattedArgs);
+        }
+        cmdEcho.append('\n');
+        view.appendTerminal(cmdEcho.toString(), OutputType.SYSTEM);
+
+        compiler.run(workspace.resolvePhysicalFile(activeFile.getName()), options, this);
     }
 
     @Override
@@ -119,15 +205,68 @@ public final class IdePresenter implements IdeContract.Presenter, CompilerRunner
         String name = workspace.sanitizeName(rawName);
         if (name.isEmpty()) return;
         if (!workspace.exists(name)) {
-            workspace.save(new SourceFile(name, CodeTemplate.HELLO_WORLD.getCode()));
+            String initialCode = name.endsWith(".h")
+                    ? CodeTemplate.createHeaderTemplate(name)
+                    : CodeTemplate.HELLO_WORLD.getCode();
+            workspace.save(new SourceFile(name, initialCode));
         }
         loadAndShowFile(name);
     }
 
     @Override
     public void onOpenFile(String fileName) {
+        if (activeFile != null && activeFile.getName().equals(fileName)) return;
         persistActiveFile(false);
         loadAndShowFile(fileName);
+    }
+
+    @Override
+    public void onRenameFile(String oldName, String rawNewName) {
+        if (oldName == null || oldName.isEmpty()) return;
+        persistActiveFile(false);
+        String newName = workspace.sanitizeName(rawNewName);
+        if (newName.isEmpty()) {
+            view.showToast("Nama file tidak valid");
+            return;
+        }
+        if (oldName.equals(newName)) return;
+        if (workspace.exists(newName)) {
+            view.showToast("File " + newName + " sudah ada");
+            return;
+        }
+        if (!workspace.rename(oldName, newName)) {
+            view.showToast("Gagal mengganti nama file");
+            return;
+        }
+        view.showToast("Nama diubah: " + newName);
+        if (activeFile != null && activeFile.getName().equals(oldName)) {
+            loadAndShowFile(newName);
+        } else {
+            refreshTabs();
+        }
+    }
+
+    @Override
+    public void onDeleteFile(String fileName) {
+        if (fileName == null || fileName.isEmpty()) return;
+        List<String> files = workspace.listFileNames();
+        if (files.size() <= 1) {
+            view.showToast("Minimal harus ada 1 file di workspace");
+            return;
+        }
+        boolean deletingActive = activeFile != null && activeFile.getName().equals(fileName);
+        if (!deletingActive) {
+            persistActiveFile(false);
+        }
+        workspace.delete(fileName);
+        if (deletingActive) {
+            List<String> remaining = workspace.listFileNames();
+            if (!remaining.isEmpty()) {
+                loadAndShowFile(remaining.get(0));
+            }
+        } else {
+            refreshTabs();
+        }
     }
 
     @Override
@@ -151,16 +290,21 @@ public final class IdePresenter implements IdeContract.Presenter, CompilerRunner
     @Override
     public void onDeleteCurrentFile() {
         if (activeFile == null) return;
-        List<String> files = workspace.listFileNames();
-        if (files.size() <= 1) {
-            view.showToast("Minimal harus ada 1 file di workspace");
-            return;
+        onDeleteFile(activeFile.getName());
+    }
+
+    @Override
+    public void onDiagnosticSelected(CompilerDiagnostic diagnostic) {
+        if (diagnostic == null) return;
+        String targetFile = diagnostic.getFileName();
+        if (!targetFile.isEmpty()
+                && (activeFile == null || !activeFile.getName().equals(targetFile))
+                && workspace.exists(targetFile)) {
+            persistActiveFile(false);
+            loadAndShowFile(targetFile);
+            view.updateDiagnostics(filterDiagnosticsForActiveFile());
         }
-        workspace.delete(activeFile.getName());
-        List<String> remaining = workspace.listFileNames();
-        if (!remaining.isEmpty()) {
-            loadAndShowFile(remaining.get(0));
-        }
+        view.jumpEditorToLine(diagnostic.getLine());
     }
 
     @Override
@@ -189,29 +333,99 @@ public final class IdePresenter implements IdeContract.Presenter, CompilerRunner
     @Override
     public void onOutputReceived(String text, boolean isError) {
         view.appendTerminal(text, isError ? OutputType.STDERR : OutputType.STDOUT);
+        if (isError && text != null) {
+            processStderrForDiagnostics(text);
+        }
     }
 
     @Override
-    public void onExecutionFinished(int exitCode) {
+    public void onExecutionFinished(int exitCode, long durationMs) {
+        flushStderrDiagnostics();
         view.setRunningState(false);
-        view.setTerminalStatus("EXIT " + exitCode);
+        String durationText = formatDuration(durationMs);
+        view.setTerminalStatus("EXIT " + exitCode + " • " + durationText);
         if (exitCode == 0) {
-            view.appendTerminal("\n[Program selesai (exit 0)]\n", OutputType.SYSTEM);
+            view.appendTerminal("\n[Program selesai (exit 0) • " + durationText + "]\n", OutputType.SYSTEM);
         } else {
-            view.appendTerminal("\n[Program berhenti dengan kode " + exitCode + "]\n", OutputType.STDERR);
+            view.appendTerminal("\n[Program berhenti dengan kode " + exitCode + " • " + durationText + "]\n",
+                    OutputType.STDERR);
         }
+    }
+
+    private void processStderrForDiagnostics(String chunk) {
+        stderrLineBuffer.append(chunk);
+        boolean added = false;
+        int nlIndex;
+        while ((nlIndex = stderrLineBuffer.indexOf("\n")) >= 0) {
+            String line = stderrLineBuffer.substring(0, nlIndex);
+            stderrLineBuffer.delete(0, nlIndex + 1);
+            CompilerDiagnostic diag = TccDiagnosticParser.parseLine(line);
+            if (diag != null) {
+                runDiagnostics.add(diag);
+                added = true;
+            }
+        }
+        if (added) {
+            view.updateDiagnostics(new ArrayList<>(runDiagnostics));
+        }
+    }
+
+    private void flushStderrDiagnostics() {
+        if (stderrLineBuffer.length() == 0) return;
+        String tail = stderrLineBuffer.toString();
+        stderrLineBuffer.setLength(0);
+        CompilerDiagnostic diag = TccDiagnosticParser.parseLine(tail);
+        if (diag != null) {
+            runDiagnostics.add(diag);
+            view.updateDiagnostics(new ArrayList<>(runDiagnostics));
+        }
+    }
+
+    private List<CompilerDiagnostic> filterDiagnosticsForActiveFile() {
+        if (activeFile == null || runDiagnostics.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<CompilerDiagnostic> filtered = new ArrayList<>();
+        String name = activeFile.getName();
+        for (CompilerDiagnostic d : runDiagnostics) {
+            if (d.getFileName().isEmpty() || d.getFileName().equals(name)) {
+                filtered.add(d);
+            }
+        }
+        return filtered;
+    }
+
+    private static String formatDuration(long durationMs) {
+        if (durationMs < 1000L) {
+            return durationMs + " ms";
+        }
+        return String.format(java.util.Locale.US, "%.2f s", durationMs / 1000.0);
     }
 
     private void loadAndShowFile(String fileName) {
         activeFile = workspace.load(fileName);
+        savedContent = activeFile.getContent();
+        isDirty = false;
         prefs.setLastOpenedFile(fileName);
         view.displaySourceFile(activeFile);
+        refreshTabs();
+    }
+
+    private void refreshTabs() {
+        String activeName = activeFile != null ? activeFile.getName() : "";
+        view.updateWorkspaceTabs(workspace.listFileNames(), activeName, isDirty);
     }
 
     private void persistActiveFile(boolean notify) {
         if (activeFile == null) return;
-        activeFile = activeFile.withContent(view.readEditorContent());
+        String currentContent = view.readEditorContent();
+        activeFile = activeFile.withContent(currentContent);
         workspace.save(activeFile);
+        savedContent = currentContent;
+        if (isDirty) {
+            isDirty = false;
+            view.updateFileHeader(activeFile.getName(), false);
+        }
         if (notify) {
             view.showToast("Tersimpan: " + activeFile.getName());
         }

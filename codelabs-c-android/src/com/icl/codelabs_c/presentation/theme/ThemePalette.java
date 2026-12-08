@@ -17,6 +17,21 @@ public final class ThemePalette {
     public final int gutterText;
     public final int gutterDivider;
 
+    public final int activeLineBg;
+    public final int activeGutterText;
+    public final int bracketMatchBg;
+    public final int bracketMatchBorder;
+    public final int errorLineBg;
+    public final int warningLineBg;
+    public final int warningAccent;
+    public final int searchMatchBg;
+    public final int searchActiveMatchBg;
+    public final int tabBarBg;
+    public final int tabActiveBg;
+    public final int tabActiveText;
+    public final int tabInactiveBg;
+    public final int tabInactiveText;
+
     public final int synKeyword;
     public final int synType;
     public final int synFunction;
@@ -45,6 +60,10 @@ public final class ThemePalette {
             int statusBarBg, int topBarBg, int topBarBtnBg, int topBarBtnText,
             int runBtnBg, int runBtnText, int stopBtnBg, int stopBtnText,
             int editorBg, int editorText, int gutterBg, int gutterText, int gutterDivider,
+            int activeLineBg, int activeGutterText, int bracketMatchBg, int bracketMatchBorder,
+            int errorLineBg, int warningLineBg, int warningAccent,
+            int searchMatchBg, int searchActiveMatchBg,
+            int tabBarBg, int tabActiveBg, int tabActiveText, int tabInactiveBg, int tabInactiveText,
             int synKeyword, int synType, int synFunction, int synPreproc, int synString, int synNumber, int synComment,
             int symbolBarBg, int symbolBtnBg, int symbolBtnText,
             int termHeaderBg, int termHeaderText, int termBg,
@@ -64,6 +83,20 @@ public final class ThemePalette {
         this.gutterBg = gutterBg;
         this.gutterText = gutterText;
         this.gutterDivider = gutterDivider;
+        this.activeLineBg = activeLineBg;
+        this.activeGutterText = activeGutterText;
+        this.bracketMatchBg = bracketMatchBg;
+        this.bracketMatchBorder = bracketMatchBorder;
+        this.errorLineBg = errorLineBg;
+        this.warningLineBg = warningLineBg;
+        this.warningAccent = warningAccent;
+        this.searchMatchBg = searchMatchBg;
+        this.searchActiveMatchBg = searchActiveMatchBg;
+        this.tabBarBg = tabBarBg;
+        this.tabActiveBg = tabActiveBg;
+        this.tabActiveText = tabActiveText;
+        this.tabInactiveBg = tabInactiveBg;
+        this.tabInactiveText = tabInactiveText;
         this.synKeyword = synKeyword;
         this.synType = synType;
         this.synFunction = synFunction;
@@ -99,6 +132,10 @@ public final class ThemePalette {
             0xFF000080, 0xFFC0C0C0, 0xFFDFDFDF, 0xFF000000,
             0xFF008800, 0xFFFFFFFF, 0xFFBB0000, 0xFFFFFFFF,
             0xFF0000AA, 0xFFFFFF55, 0xFF000088, 0xFF55FFFF, 0xFF55FFFF,
+            0xFF0000CC, 0xFFFFFF55, 0xFF006677, 0xFF55FFFF,
+            0x66CC0000, 0x55AA8800, 0xFFFFDD55,
+            0x66AAAA00, 0xBBFF8800,
+            0xFF000077, 0xFF0000AA, 0xFFFFFF55, 0xFF000060, 0xFF88CCCC,
             0xFFFFFFFF, 0xFF55FFFF, 0xFFFFCC55, 0xFF55FF55, 0xFF55FFAA, 0xFFFF55FF, 0xFFAAAAAA,
             0xFF00AAAA, 0xFF008080, 0xFFFFFFFF,
             0xFFC0C0C0, 0xFF000000, 0xFF000000,
@@ -111,6 +148,10 @@ public final class ThemePalette {
             0xFF0D1117, 0xFF161B22, 0xFF21262D, 0xFFE6EDF3,
             0xFF238636, 0xFFFFFFFF, 0xFFDA3633, 0xFFFFFFFF,
             0xFF0D1117, 0xFFE6EDF3, 0xFF0A0E14, 0xFF6E7681, 0xFF30363D,
+            0xFF161B22, 0xFFE6EDF3, 0xFF264F78, 0xFF58A6FF,
+            0x44F85149, 0x44D29922, 0xFFD29922,
+            0x559E6A03, 0x99F0883E,
+            0xFF0D1117, 0xFF1F2937, 0xFFE6EDF3, 0xFF161B22, 0xFF8B949E,
             0xFFFF7B72, 0xFF79C0FF, 0xFFD2A8FF, 0xFFFFA657, 0xFFA5D6FF, 0xFF79C0FF, 0xFF8B949E,
             0xFF161B22, 0xFF21262D, 0xFFE6EDF3,
             0xFF161B22, 0xFFC9D1D9, 0xFF080B0F,

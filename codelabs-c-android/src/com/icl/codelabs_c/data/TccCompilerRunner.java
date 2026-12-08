@@ -4,6 +4,7 @@ import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 
+import com.icl.codelabs_c.domain.model.CompilerOptions;
 import com.icl.codelabs_c.domain.port.CompilerRunner;
 
 import java.io.File;
@@ -13,7 +14,7 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -53,10 +54,10 @@ public final class TccCompilerRunner implements CompilerRunner {
     }
 
     @Override
-    public void run(File sourceFile, Listener listener) {
+    public void run(File sourceFile, CompilerOptions options, Listener listener) {
         stop();
         final int generation = runGeneration.get();
-        new Thread(() -> executeProcess(sourceFile, listener, generation)).start();
+        new Thread(() -> executeProcess(sourceFile, options, listener, generation)).start();
     }
 
     @Override
@@ -102,7 +103,9 @@ public final class TccCompilerRunner implements CompilerRunner {
         }
     }
 
-    private void executeProcess(File sourceFile, Listener listener, int generation) {
+    private void executeProcess(
+            File sourceFile, CompilerOptions options, Listener listener, int generation) {
+        long startNanos = System.nanoTime();
         try {
             String nativeDir = appContext.getApplicationInfo().nativeLibraryDir;
             File tccBin = new File(nativeDir, "libtcc_bin.so");
@@ -110,15 +113,16 @@ public final class TccCompilerRunner implements CompilerRunner {
                 postIfCurrent(generation, () -> {
                     listener.onOutputReceived(
                             "Error: biner TinyCC tidak ditemukan di " + tccBin.getAbsolutePath() + "\n", true);
-                    listener.onExecutionFinished(-1);
+                    listener.onExecutionFinished(-1, 0L);
                 });
                 return;
             }
 
-            ProcessBuilder pb = new ProcessBuilder(buildCommand(tccBin, sourceFile));
+            ProcessBuilder pb = new ProcessBuilder(buildCommand(tccBin, sourceFile, options));
             pb.directory(sourceFile.getParentFile());
             configureLibraryPath(pb.environment(), nativeDir);
 
+            startNanos = System.nanoTime();
             Process proc = pb.start();
             synchronized (this) {
                 if (generation != runGeneration.get()) {
@@ -137,6 +141,7 @@ public final class TccCompilerRunner implements CompilerRunner {
             stderrThread.start();
 
             int exitCode = proc.waitFor();
+            long durationMs = Math.max(0L, (System.nanoTime() - startNanos) / 1_000_000L);
             stdoutThread.join(1500);
             stderrThread.join(1500);
 
@@ -144,8 +149,9 @@ public final class TccCompilerRunner implements CompilerRunner {
                 activeProcess = null;
                 processStdin = null;
             }
-            postIfCurrent(generation, () -> listener.onExecutionFinished(exitCode));
+            postIfCurrent(generation, () -> listener.onExecutionFinished(exitCode, durationMs));
         } catch (Exception e) {
+            long durationMs = Math.max(0L, (System.nanoTime() - startNanos) / 1_000_000L);
             synchronized (this) {
                 if (generation == runGeneration.get()) {
                     activeProcess = null;
@@ -154,24 +160,36 @@ public final class TccCompilerRunner implements CompilerRunner {
             }
             postIfCurrent(generation, () -> {
                 listener.onOutputReceived("Execution error: " + e.getMessage() + "\n", true);
-                listener.onExecutionFinished(-1);
+                listener.onExecutionFinished(-1, durationMs);
             });
         }
     }
 
-    private List<String> buildCommand(File tccBin, File sourceFile) {
-        return Arrays.asList(
-                tccBin.getAbsolutePath(),
-                "-B" + new File(sysrootDir, "tcc").getAbsolutePath(),
-                "-nostdinc",
-                "-I" + new File(sysrootDir, "tcc/include").getAbsolutePath(),
-                "-I" + new File(sysrootDir, "include").getAbsolutePath(),
-                "-I" + new File(sysrootDir, "include/aarch64-linux-android").getAbsolutePath(),
-                "-L/system/lib64",
-                "-include", new File(sysrootDir, "auto_flush.h").getAbsolutePath(),
-                "-lm",
-                "-run", sourceFile.getAbsolutePath()
-        );
+    private List<String> buildCommand(File tccBin, File sourceFile, CompilerOptions options) {
+        List<String> cmd = new ArrayList<>();
+        cmd.add(tccBin.getAbsolutePath());
+        cmd.add("-B" + new File(sysrootDir, "tcc").getAbsolutePath());
+        cmd.add("-nostdinc");
+        if (sourceFile.getParentFile() != null) {
+            cmd.add("-I" + sourceFile.getParentFile().getAbsolutePath());
+        }
+        cmd.add("-I" + new File(sysrootDir, "tcc/include").getAbsolutePath());
+        cmd.add("-I" + new File(sysrootDir, "include").getAbsolutePath());
+        cmd.add("-I" + new File(sysrootDir, "include/aarch64-linux-android").getAbsolutePath());
+        cmd.add("-L/system/lib64");
+        cmd.add("-include");
+        cmd.add(new File(sysrootDir, "auto_flush.h").getAbsolutePath());
+        if (options != null && options.isWarningsEnabled()) {
+            cmd.add("-Wimplicit-function-declaration");
+            cmd.add("-Wdiscarded-qualifiers");
+        }
+        cmd.add("-lm");
+        cmd.add("-run");
+        cmd.add(sourceFile.getAbsolutePath());
+        if (options != null && !options.getProgramArgs().isEmpty()) {
+            cmd.addAll(options.getProgramArgs());
+        }
+        return cmd;
     }
 
     private static void configureLibraryPath(Map<String, String> env, String nativeDir) {

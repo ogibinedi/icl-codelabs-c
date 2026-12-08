@@ -2,13 +2,18 @@ package com.icl.codelabs_c.presentation.ui;
 
 import android.content.Context;
 import android.graphics.Typeface;
+import android.text.Layout;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
+import android.text.TextUtils;
 import android.text.style.ForegroundColorSpan;
+import android.text.style.UnderlineSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
@@ -16,14 +21,28 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import com.icl.codelabs_c.domain.model.CompilerDiagnostic;
+import com.icl.codelabs_c.domain.util.TccDiagnosticParser;
 import com.icl.codelabs_c.presentation.IdeContract.OutputType;
 import com.icl.codelabs_c.presentation.theme.ThemePalette;
+
+import java.util.ArrayList;
+import java.util.List;
 
 public final class TerminalPanelView extends LinearLayout {
 
     public interface Listener {
         void onSendInput(String line);
         void onToggleSizeRequested();
+        void onDiagnosticClicked(CompilerDiagnostic diagnostic);
+    }
+
+    private static final class DiagnosticSpan extends UnderlineSpan {
+        final CompilerDiagnostic diagnostic;
+
+        DiagnosticSpan(CompilerDiagnostic diagnostic) {
+            this.diagnostic = diagnostic;
+        }
     }
 
     private final LinearLayout headerBar;
@@ -31,6 +50,13 @@ public final class TerminalPanelView extends LinearLayout {
     private final TextView statusView;
     private final TextView clearBtn;
     private final TextView toggleBtn;
+
+    private final LinearLayout diagnosticBar;
+    private final TextView diagnosticSummaryView;
+    private final TextView diagPrevBtn;
+    private final TextView diagNextBtn;
+    private final TextView diagJumpBtn;
+
     private final ScrollView outputScroll;
     private final TextView outputView;
     private final LinearLayout inputRow;
@@ -48,6 +74,9 @@ public final class TerminalPanelView extends LinearLayout {
     private ForegroundColorSpan lastSpan;
     private OutputType lastType;
     private ThemePalette palette = ThemePalette.CLASSIC_BLUE;
+
+    private final List<CompilerDiagnostic> diagnostics = new ArrayList<>();
+    private int currentDiagIndex = 0;
 
     public TerminalPanelView(Context context, Listener listener) {
         super(context);
@@ -83,6 +112,36 @@ public final class TerminalPanelView extends LinearLayout {
 
         addView(headerBar, UiFactory.matchWrap());
 
+        diagnosticBar = new LinearLayout(context);
+        diagnosticBar.setOrientation(HORIZONTAL);
+        diagnosticBar.setGravity(Gravity.CENTER_VERTICAL);
+        diagnosticBar.setVisibility(GONE);
+        diagnosticBar.setPadding(
+                UiFactory.dp(context, 8), UiFactory.dp(context, 3),
+                UiFactory.dp(context, 8), UiFactory.dp(context, 3));
+
+        diagnosticSummaryView = new TextView(context);
+        diagnosticSummaryView.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        diagnosticSummaryView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+        diagnosticSummaryView.setSingleLine(true);
+        diagnosticSummaryView.setEllipsize(TextUtils.TruncateAt.END);
+        diagnosticSummaryView.setOnClickListener(v -> emitCurrentDiagnostic(listener));
+        diagnosticBar.addView(diagnosticSummaryView, UiFactory.weightedHorizontal(1.0f));
+
+        diagPrevBtn = UiFactory.createMonoButton(context, "◀", 11f, 7, 3);
+        diagPrevBtn.setOnClickListener(v -> cycleDiagnostic(-1, listener));
+        diagnosticBar.addView(diagPrevBtn, UiFactory.wrapWithRightMargin(context, 4));
+
+        diagNextBtn = UiFactory.createMonoButton(context, "▶", 11f, 7, 3);
+        diagNextBtn.setOnClickListener(v -> cycleDiagnostic(1, listener));
+        diagnosticBar.addView(diagNextBtn, UiFactory.wrapWithRightMargin(context, 4));
+
+        diagJumpBtn = UiFactory.createMonoButton(context, "Lompat", 11f, 8, 3);
+        diagJumpBtn.setOnClickListener(v -> emitCurrentDiagnostic(listener));
+        diagnosticBar.addView(diagJumpBtn);
+
+        addView(diagnosticBar, UiFactory.matchWrap());
+
         outputScroll = new ScrollView(context);
         outputScroll.setFillViewport(true);
         outputView = new TextView(context);
@@ -92,6 +151,7 @@ public final class TerminalPanelView extends LinearLayout {
                 UiFactory.dp(context, 8), UiFactory.dp(context, 6),
                 UiFactory.dp(context, 8), UiFactory.dp(context, 8));
         outputView.setTextIsSelectable(true);
+        attachDiagnosticTapListener(context, listener);
         outputScroll.addView(outputView, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         addView(outputScroll, UiFactory.weightedVertical(1.0f));
@@ -137,10 +197,91 @@ public final class TerminalPanelView extends LinearLayout {
         addView(inputRow, UiFactory.matchWrap());
     }
 
+    private void attachDiagnosticTapListener(Context context, Listener listener) {
+        final int touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
+        final float[] downPos = new float[2];
+        final long[] downTime = new long[1];
+        outputView.setOnTouchListener((v, event) -> {
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                downPos[0] = event.getX();
+                downPos[1] = event.getY();
+                downTime[0] = System.currentTimeMillis();
+            } else if (action == MotionEvent.ACTION_UP) {
+                float dx = Math.abs(event.getX() - downPos[0]);
+                float dy = Math.abs(event.getY() - downPos[1]);
+                long elapsed = System.currentTimeMillis() - downTime[0];
+                if (dx < touchSlop && dy < touchSlop && elapsed < 350L && !outputView.hasSelection()) {
+                    DiagnosticSpan span = findDiagnosticSpanAt(event.getX(), event.getY());
+                    if (span != null) {
+                        listener.onDiagnosticClicked(span.diagnostic);
+                        return true;
+                    }
+                }
+            }
+            return false;
+        });
+    }
+
+    private DiagnosticSpan findDiagnosticSpanAt(float x, float y) {
+        Layout layout = outputView.getLayout();
+        CharSequence text = outputView.getText();
+        if (layout == null || !(text instanceof Spanned)) return null;
+
+        int localX = Math.round(x) - outputView.getTotalPaddingLeft() + outputView.getScrollX();
+        int localY = Math.round(y) - outputView.getTotalPaddingTop() + outputView.getScrollY();
+        if (localY < 0 || localY > layout.getHeight()) return null;
+
+        int line = layout.getLineForVertical(localY);
+        if (localX < 0 || localX > layout.getLineRight(line) + 16) return null;
+
+        int offset = layout.getOffsetForHorizontal(line, localX);
+        DiagnosticSpan[] spans = ((Spanned) text).getSpans(offset, offset, DiagnosticSpan.class);
+        return (spans != null && spans.length > 0) ? spans[0] : null;
+    }
+
+    private void cycleDiagnostic(int delta, Listener listener) {
+        if (diagnostics.isEmpty()) return;
+        int size = diagnostics.size();
+        currentDiagIndex = ((currentDiagIndex + delta) % size + size) % size;
+        refreshDiagnosticBanner();
+        emitCurrentDiagnostic(listener);
+    }
+
+    private void emitCurrentDiagnostic(Listener listener) {
+        if (diagnostics.isEmpty() || currentDiagIndex < 0 || currentDiagIndex >= diagnostics.size()) {
+            return;
+        }
+        listener.onDiagnosticClicked(diagnostics.get(currentDiagIndex));
+    }
+
     private void submitInput(Listener listener) {
         String text = inputField.getText().toString();
         inputField.setText("");
         listener.onSendInput(text);
+    }
+
+    public void setDiagnostics(List<CompilerDiagnostic> newDiagnostics) {
+        diagnostics.clear();
+        if (newDiagnostics != null) {
+            diagnostics.addAll(newDiagnostics);
+        }
+        currentDiagIndex = 0;
+        refreshDiagnosticBanner();
+    }
+
+    private void refreshDiagnosticBanner() {
+        if (diagnostics.isEmpty() || outputScroll.getVisibility() != VISIBLE) {
+            diagnosticBar.setVisibility(GONE);
+            return;
+        }
+        CompilerDiagnostic diag = diagnostics.get(currentDiagIndex);
+        boolean isErr = diag.getSeverity() == CompilerDiagnostic.Severity.ERROR;
+        String prefix = isErr ? "✖ " : "⚠ ";
+        diagnosticSummaryView.setText(prefix + (currentDiagIndex + 1) + "/" + diagnostics.size()
+                + " " + diag.getFileName() + ":" + diag.getLine() + " " + diag.getMessage());
+        diagnosticSummaryView.setTextColor(isErr ? palette.termStderr : palette.warningAccent);
+        diagnosticBar.setVisibility(VISIBLE);
     }
 
     public void applyTheme(ThemePalette p) {
@@ -153,6 +294,16 @@ public final class TerminalPanelView extends LinearLayout {
         clearBtn.setTextColor(p.topBarBtnText);
         toggleBtn.setBackgroundColor(p.topBarBtnBg);
         toggleBtn.setTextColor(p.topBarBtnText);
+
+        diagnosticBar.setBackgroundColor(p.topBarBg);
+        diagPrevBtn.setBackgroundColor(p.topBarBtnBg);
+        diagPrevBtn.setTextColor(p.topBarBtnText);
+        diagNextBtn.setBackgroundColor(p.topBarBtnBg);
+        diagNextBtn.setTextColor(p.topBarBtnText);
+        diagJumpBtn.setBackgroundColor(p.runBtnBg);
+        diagJumpBtn.setTextColor(p.runBtnText);
+        refreshDiagnosticBanner();
+
         outputScroll.setBackgroundColor(p.termBg);
         outputView.setTextColor(p.termStdout);
         inputRow.setBackgroundColor(p.termInputBg);
@@ -178,24 +329,52 @@ public final class TerminalPanelView extends LinearLayout {
         outputScroll.setVisibility(vis);
         inputRow.setVisibility(vis);
         toggleBtn.setText(toggleLabel);
+        refreshDiagnosticBanner();
     }
 
     public void append(String text, OutputType type) {
-        int color;
-        switch (type) {
-            case STDERR:
-                color = palette.termStderr;
-                break;
-            case INPUT_ECHO:
-                color = palette.termInputEcho;
-                break;
-            case SYSTEM:
-                color = palette.termSystem;
-                break;
-            default:
-                color = palette.termStdout;
-                break;
+        if (text == null || text.isEmpty()) return;
+
+        if (type == OutputType.STDERR) {
+            appendStderrWithDiagnostics(text);
+        } else {
+            appendPlain(text, type, colorForType(type));
         }
+
+        if (buffer.length() > MAX_BUFFER_CHARS) {
+            buffer.delete(0, buffer.length() - TRIM_TO_CHARS);
+        }
+        scheduleRender();
+    }
+
+    private void appendStderrWithDiagnostics(String text) {
+        int start = 0;
+        int len = text.length();
+        while (start < len) {
+            int nl = text.indexOf('\n', start);
+            int end = (nl >= 0) ? nl + 1 : len;
+            String line = text.substring(start, end);
+            CompilerDiagnostic diag = TccDiagnosticParser.parseLine(line);
+            if (diag != null) {
+                int spanStart = buffer.length();
+                int color = (diag.getSeverity() == CompilerDiagnostic.Severity.WARNING)
+                        ? palette.warningAccent
+                        : palette.termStderr;
+                buffer.append(line);
+                buffer.setSpan(new ForegroundColorSpan(color), spanStart, buffer.length(),
+                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                buffer.setSpan(new DiagnosticSpan(diag), spanStart, buffer.length(),
+                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                lastSpan = null;
+                lastType = null;
+            } else {
+                appendPlain(line, OutputType.STDERR, palette.termStderr);
+            }
+            start = end;
+        }
+    }
+
+    private void appendPlain(String text, OutputType type, int color) {
         int start = buffer.length();
         buffer.append(text);
         int lastStart = lastSpan != null ? buffer.getSpanStart(lastSpan) : -1;
@@ -206,10 +385,19 @@ public final class TerminalPanelView extends LinearLayout {
             lastType = type;
             buffer.setSpan(lastSpan, start, buffer.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
-        if (buffer.length() > MAX_BUFFER_CHARS) {
-            buffer.delete(0, buffer.length() - TRIM_TO_CHARS);
+    }
+
+    private int colorForType(OutputType type) {
+        switch (type) {
+            case STDERR:
+                return palette.termStderr;
+            case INPUT_ECHO:
+                return palette.termInputEcho;
+            case SYSTEM:
+                return palette.termSystem;
+            default:
+                return palette.termStdout;
         }
-        scheduleRender();
     }
 
     private void scheduleRender() {
@@ -231,5 +419,8 @@ public final class TerminalPanelView extends LinearLayout {
         lastType = null;
         buffer.clear();
         outputView.setText("");
+        diagnostics.clear();
+        currentDiagIndex = 0;
+        diagnosticBar.setVisibility(GONE);
     }
 }

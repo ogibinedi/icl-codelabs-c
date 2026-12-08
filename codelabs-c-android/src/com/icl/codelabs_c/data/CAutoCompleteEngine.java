@@ -18,6 +18,21 @@ public final class CAutoCompleteEngine implements AutoCompleteEngine {
     private static final Pattern IDENTIFIER_PATTERN = Pattern.compile("\\b([a-zA-Z_][a-zA-Z0-9_]{2,})\\b");
 
     private static final List<CompletionItem> STATIC_ITEMS = buildStaticCatalog();
+    private volatile List<String> workspaceHeaders = Collections.emptyList();
+
+    public void setWorkspaceHeaders(List<String> fileNames) {
+        if (fileNames == null || fileNames.isEmpty()) {
+            this.workspaceHeaders = Collections.emptyList();
+            return;
+        }
+        List<String> headers = new ArrayList<>();
+        for (String name : fileNames) {
+            if (name != null && name.endsWith(".h")) {
+                headers.add(name);
+            }
+        }
+        this.workspaceHeaders = headers;
+    }
 
     @Override
     public int findTokenStart(String source, int cursorPosition) {
@@ -60,6 +75,18 @@ public final class CAutoCompleteEngine implements AutoCompleteEngine {
 
         if (prefix.charAt(0) != '#') {
             collectDocumentIdentifiers(source, prefix, lowerPrefix, seenLabels, exactPrefix, caseInsensitive);
+        } else {
+            for (String header : workspaceHeaders) {
+                String directive = "#include \"" + header + "\"";
+                if (directive.equals(prefix) || seenLabels.contains(directive)) continue;
+                if (directive.startsWith(prefix)) {
+                    exactPrefix.add(new CompletionItem(directive, directive, "hdr", 0));
+                    seenLabels.add(directive);
+                } else if (directive.toLowerCase(Locale.ROOT).startsWith(lowerPrefix)) {
+                    caseInsensitive.add(new CompletionItem(directive, directive, "hdr", 0));
+                    seenLabels.add(directive);
+                }
+            }
         }
 
         List<CompletionItem> result = new ArrayList<>(MAX_RESULTS);

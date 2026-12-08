@@ -2,6 +2,23 @@
 
 All notable changes to **Codelabs C** are documented in this file.
 
+## [v0.0.4] - 2026-12-08
+
+### Added
+- **Compiler Diagnostics & Execution Enhancements**:
+  - Added `TccDiagnosticParser` & `CompilerDiagnostic` to parse TinyCC error and warning lines, highlight affected lines/gutter indicators in `CodeEditorView`, and provide tap-to-jump directly on terminal error/warning lines or via the terminal diagnostic strip (`TerminalPanelView`).
+  - Added execution duration timing (`ms` / `s`) to terminal status and completion messages.
+  - Added optional compiler warnings toggle (`-Wimplicit-function-declaration`, `-Wdiscarded-qualifiers`) and persisted CLI program arguments (`argc`/`argv` via menu or long-pressing `▶ RUN`) with `CompilerOptions`.
+- **Editor Productivity & Highlights**:
+  - Added active line & active gutter line number highlighting, plus `CBracketMatcher` for matching `{ }`, `( )`, `[ ]` highlights while ignoring strings and comments.
+  - Added inline `FindReplaceBarView` (find next/prev, case-sensitive `Aa`, replace, replace all, match highlights), **Go to Line** (menu & gutter tap), **Word Wrap** toggle, **Toggle Comment (`//`)**, and **Auto-Format (`FMT`)** via `CCodeFormatter`.
+- **Workspace & Multi-File Support**:
+  - Added horizontal `FileTabBarView` with unsaved file indicator (`*`), `+` quick-create button, and long-press actions (Rename / Delete).
+  - Added file renaming (`WorkspaceRepository.rename`), workspace `-I` include path so `.c` files can `#include "header.h"` locally, `#ifndef` header template generation, and `.h` header autocomplete suggestions.
+- **Offline C Learning Tools**:
+  - Added `CCheatsheet` and `CCheatsheetDialog` (Format I/O, Tipe Data, Operator, Stdlib C, Tabel ASCII) with one-tap snippet insertion.
+  - Expanded `CodeTemplate` with 6 new templates: Pointer & Fungsi, Struct & Array, Bubble Sort, Rekursi, Argumen CLI (`argc`/`argv`), and File I/O (`fopen`).
+
 ## [v0.0.3] - 2026-12-08
 
 ### Added

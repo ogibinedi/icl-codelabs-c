@@ -21,6 +21,8 @@ public final class SymbolBarView extends HorizontalScrollView {
         void onArrowTapped(Direction direction);
         void onSelectAllTapped();
         void onDeleteTapped();
+        void onToggleCommentTapped();
+        void onFormatCodeTapped();
         void onHomeTapped();
         void onEndTapped();
         void onSymbolTapped(String symbol);
@@ -70,6 +72,8 @@ public final class SymbolBarView extends HorizontalScrollView {
         addActionButton(context, "END", "End", listener::onEndTapped);
         addActionButton(context, "ALL", "Select all", listener::onSelectAllTapped);
         addActionButton(context, "DEL", "Delete", listener::onDeleteTapped);
+        addActionButton(context, "//", "Toggle comment", listener::onToggleCommentTapped);
+        addActionButton(context, "FMT", "Format kode", listener::onFormatCodeTapped);
 
         for (String[] pair : SYMBOLS) {
             TextView btn = UiFactory.createMonoButton(context, pair[0], 13f, 11, 6);

@@ -1,6 +1,7 @@
 package com.icl.codelabs_c.presentation;
 
 import com.icl.codelabs_c.domain.model.CodeTemplate;
+import com.icl.codelabs_c.domain.model.CompilerDiagnostic;
 import com.icl.codelabs_c.domain.model.SourceFile;
 import com.icl.codelabs_c.presentation.theme.ThemePalette;
 
@@ -18,7 +19,10 @@ public interface IdeContract {
     interface View {
         void applyTheme(ThemePalette palette);
         void applyFontSize(float fontSizeSp);
+        void applyWordWrap(boolean enabled);
         void displaySourceFile(SourceFile file);
+        void updateFileHeader(String fileName, boolean isDirty);
+        void updateWorkspaceTabs(List<String> fileNames, String activeFileName, boolean isDirty);
         String readEditorContent();
         void setEditorContent(String content);
         void setRunningState(boolean running);
@@ -26,6 +30,8 @@ public interface IdeContract {
         void clearTerminal();
         void ensureTerminalVisible();
         void appendTerminal(String text, OutputType type);
+        void updateDiagnostics(List<CompilerDiagnostic> diagnostics);
+        void jumpEditorToLine(int line);
         void showToast(String message);
     }
 
@@ -36,15 +42,26 @@ public interface IdeContract {
         void onToggleTheme();
         void onFontSizeSelected(float fontSizeSp);
         float getCurrentFontSizeSp();
+        void onToggleWordWrap();
+        boolean isWordWrapEnabled();
+        void onToggleWarnings();
+        boolean isWarningsEnabled();
+        String getRunArgs();
+        void onRunArgsChanged(String rawArgs);
+        void onRunWithArgs(String rawArgs);
+        void onEditorTextChanged(String currentText);
         void onSaveClicked();
         void onRunClicked();
         void onStopClicked();
         void onSendInput(String line);
         void onCreateFile(String rawName);
         void onOpenFile(String fileName);
+        void onRenameFile(String oldName, String rawNewName);
+        void onDeleteFile(String fileName);
         void onFileImported(SourceFile importedFile);
         void onApplyTemplate(CodeTemplate template);
         void onDeleteCurrentFile();
+        void onDiagnosticSelected(CompilerDiagnostic diagnostic);
         String getCurrentFileName();
         List<String> getWorkspaceFileNames();
     }

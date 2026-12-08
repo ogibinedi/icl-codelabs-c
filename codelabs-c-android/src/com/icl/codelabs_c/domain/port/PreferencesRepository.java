@@ -7,4 +7,10 @@ public interface PreferencesRepository {
     void setLastOpenedFile(String fileName);
     float getFontSizeSp();
     void setFontSizeSp(float fontSizeSp);
+    boolean isWordWrapEnabled();
+    void setWordWrapEnabled(boolean enabled);
+    boolean isWarningsEnabled();
+    void setWarningsEnabled(boolean enabled);
+    String getRunArgs();
+    void setRunArgs(String args);
 }

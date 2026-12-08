@@ -8,6 +8,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.text.InputType;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -28,16 +29,18 @@ import com.icl.codelabs_c.data.SharedPrefsRepository;
 import com.icl.codelabs_c.data.TccCompilerRunner;
 import com.icl.codelabs_c.domain.model.AppUpdateInfo;
 import com.icl.codelabs_c.domain.model.CodeTemplate;
+import com.icl.codelabs_c.domain.model.CompilerDiagnostic;
 import com.icl.codelabs_c.domain.model.CompletionItem;
 import com.icl.codelabs_c.domain.model.SourceFile;
 import com.icl.codelabs_c.domain.port.AppUpdater;
-import com.icl.codelabs_c.domain.port.AutoCompleteEngine;
 import com.icl.codelabs_c.presentation.IdeContract;
 import com.icl.codelabs_c.presentation.IdePresenter;
 import com.icl.codelabs_c.presentation.theme.ThemePalette;
 
 import java.io.File;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 public final class MainActivity extends Activity implements IdeContract.View {
 
@@ -53,7 +56,7 @@ public final class MainActivity extends Activity implements IdeContract.View {
     };
 
     private IdeContract.Presenter presenter;
-    private AutoCompleteEngine autoCompleteEngine;
+    private CAutoCompleteEngine autoCompleteEngine;
     private AppUpdater appUpdater;
     private AppUpdateInfo availableUpdate;
     private ThemePalette activePalette = ThemePalette.CLASSIC_BLUE;
@@ -70,6 +73,8 @@ public final class MainActivity extends Activity implements IdeContract.View {
     private TextView updateBannerActionBtn;
     private TextView updateBannerDismissBtn;
 
+    private FileTabBarView fileTabBar;
+    private FindReplaceBarView findReplaceBar;
     private ScrollView editorScroll;
     private CodeEditorView editorView;
     private SuggestionBarView suggestionBar;
@@ -77,6 +82,9 @@ public final class MainActivity extends Activity implements IdeContract.View {
     private TerminalPanelView terminalPanel;
 
     private int terminalState = TERM_NORMAL;
+
+    private final List<int[]> activeSearchMatches = new ArrayList<>();
+    private int currentSearchIndex = -1;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -111,6 +119,15 @@ public final class MainActivity extends Activity implements IdeContract.View {
         }
     }
 
+    @Override
+    public void onBackPressed() {
+        if (findReplaceBar != null && findReplaceBar.isOpen()) {
+            closeFindReplaceBar();
+            return;
+        }
+        super.onBackPressed();
+    }
+
     private void buildLayout() {
         rootLayout = new LinearLayout(this);
         rootLayout.setOrientation(LinearLayout.VERTICAL);
@@ -121,6 +138,57 @@ public final class MainActivity extends Activity implements IdeContract.View {
         updateBanner = buildUpdateBanner();
         rootLayout.addView(updateBanner, UiFactory.matchWrap());
 
+        fileTabBar = new FileTabBarView(this, new FileTabBarView.Listener() {
+            @Override
+            public void onTabSelected(String fileName) {
+                presenter.onOpenFile(fileName);
+            }
+
+            @Override
+            public void onTabLongPressed(String fileName) {
+                showTabActionsDialog(fileName);
+            }
+
+            @Override
+            public void onNewTabClicked() {
+                promptNewFile();
+            }
+        });
+        rootLayout.addView(fileTabBar, UiFactory.matchWrap());
+
+        findReplaceBar = new FindReplaceBarView(this, new FindReplaceBarView.Listener() {
+            @Override
+            public void onQueryChanged(String query, boolean caseSensitive) {
+                performSearch(query, caseSensitive, true);
+            }
+
+            @Override
+            public void onFindNext() {
+                navigateSearch(1);
+            }
+
+            @Override
+            public void onFindPrev() {
+                navigateSearch(-1);
+            }
+
+            @Override
+            public void onReplaceCurrent(String replacement) {
+                replaceCurrentMatch(replacement);
+            }
+
+            @Override
+            public void onReplaceAll(String query, String replacement, boolean caseSensitive) {
+                replaceAllMatches(query, replacement, caseSensitive);
+            }
+
+            @Override
+            public void onCloseRequested() {
+                closeFindReplaceBar();
+            }
+        });
+        rootLayout.addView(findReplaceBar, UiFactory.matchWrap());
+
         editorScroll = new ScrollView(this);
         editorScroll.setFillViewport(true);
         editorView = new CodeEditorView(this);
@@ -129,6 +197,19 @@ public final class MainActivity extends Activity implements IdeContract.View {
             @Override
             public void onCursorOrTextChanged(String text, int cursorPos) {
                 suggestionBar.setSuggestions(autoCompleteEngine.suggest(text, cursorPos));
+            }
+
+            @Override
+            public void onTextModified(String currentText) {
+                presenter.onEditorTextChanged(currentText);
+                if (findReplaceBar.isOpen()) {
+                    performSearch(findReplaceBar.getQuery(), findReplaceBar.isCaseSensitive(), false);
+                }
+            }
+
+            @Override
+            public void onGutterTapped() {
+                showGoToLineDialog();
             }
 
             @Override
@@ -182,6 +263,20 @@ public final class MainActivity extends Activity implements IdeContract.View {
             }
 
             @Override
+            public void onToggleCommentTapped() {
+                editorView.toggleCommentOnSelection();
+            }
+
+            @Override
+            public void onFormatCodeTapped() {
+                if (editorView.formatCode()) {
+                    showToast("Kode dirapikan");
+                } else {
+                    showToast("Kode sudah rapi");
+                }
+            }
+
+            @Override
             public void onHomeTapped() {
                 editorView.moveCursorToLineStart();
             }
@@ -208,6 +303,11 @@ public final class MainActivity extends Activity implements IdeContract.View {
             public void onToggleSizeRequested() {
                 terminalState = (terminalState + 1) % 3;
                 applyTerminalSize();
+            }
+
+            @Override
+            public void onDiagnosticClicked(CompilerDiagnostic diagnostic) {
+                presenter.onDiagnosticSelected(diagnostic);
             }
         });
         rootLayout.addView(terminalPanel, UiFactory.weightedVertical(0.58f));
@@ -275,6 +375,10 @@ public final class MainActivity extends Activity implements IdeContract.View {
 
         runBtn = UiFactory.createMonoButton(this, "▶ RUN", 13f, 10, 7);
         runBtn.setOnClickListener(v -> presenter.onRunClicked());
+        runBtn.setOnLongClickListener(v -> {
+            showRunArgsDialog();
+            return true;
+        });
         bar.addView(runBtn);
 
         stopBtn = UiFactory.createMonoButton(this, "■ STOP", 13f, 10, 7);
@@ -371,6 +475,8 @@ public final class MainActivity extends Activity implements IdeContract.View {
         updateBannerDismissBtn.setBackgroundColor(p.symbolBtnBg);
         updateBannerDismissBtn.setTextColor(p.symbolBtnText);
 
+        fileTabBar.applyTheme(p);
+        findReplaceBar.applyTheme(p);
         editorScroll.setBackgroundColor(p.editorBg);
         editorView.applyTheme(p);
         suggestionBar.applyTheme(p);
@@ -385,10 +491,30 @@ public final class MainActivity extends Activity implements IdeContract.View {
     }
 
     @Override
+    public void applyWordWrap(boolean enabled) {
+        editorView.setWordWrap(enabled);
+    }
+
+    @Override
     public void displaySourceFile(SourceFile file) {
-        fileBtn.setText(file.getName() + " ▾");
+        updateFileHeader(file.getName(), false);
         editorView.loadContentWithFreshHistory(file.getContent());
         suggestionBar.clear();
+        if (findReplaceBar.isOpen()) {
+            performSearch(findReplaceBar.getQuery(), findReplaceBar.isCaseSensitive(), false);
+        }
+    }
+
+    @Override
+    public void updateFileHeader(String fileName, boolean isDirty) {
+        fileBtn.setText(fileName + (isDirty ? " *" : "") + " ▾");
+        fileTabBar.setDirty(isDirty);
+    }
+
+    @Override
+    public void updateWorkspaceTabs(List<String> fileNames, String activeFileName, boolean isDirty) {
+        fileTabBar.setFiles(fileNames, activeFileName, isDirty);
+        autoCompleteEngine.setWorkspaceHeaders(fileNames);
     }
 
     @Override
@@ -398,7 +524,7 @@ public final class MainActivity extends Activity implements IdeContract.View {
 
     @Override
     public void setEditorContent(String content) {
-        editorView.setText(content);
+        editorView.replaceTextPreservingUndo(content, 0, 0);
         suggestionBar.clear();
     }
 
@@ -416,6 +542,7 @@ public final class MainActivity extends Activity implements IdeContract.View {
     @Override
     public void clearTerminal() {
         terminalPanel.clear();
+        editorView.clearDiagnostics();
     }
 
     @Override
@@ -432,53 +559,159 @@ public final class MainActivity extends Activity implements IdeContract.View {
     }
 
     @Override
+    public void updateDiagnostics(List<CompilerDiagnostic> diagnostics) {
+        terminalPanel.setDiagnostics(diagnostics);
+        String activeName = presenter.getCurrentFileName();
+        List<CompilerDiagnostic> activeFileDiags = new ArrayList<>();
+        if (diagnostics != null) {
+            for (CompilerDiagnostic d : diagnostics) {
+                if (d.getFileName().isEmpty() || d.getFileName().equals(activeName)) {
+                    activeFileDiags.add(d);
+                }
+            }
+        }
+        editorView.setDiagnostics(activeFileDiags);
+    }
+
+    @Override
+    public void jumpEditorToLine(int line) {
+        editorView.jumpToLine(line);
+    }
+
+    @Override
     public void showToast(String message) {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
     }
 
     private void showFileMenu() {
-        CodeTemplate[] templates = CodeTemplate.values();
-        int fontIdx = 5;
-        int templateStart = 6;
-        int deleteIdx = templateStart + templates.length;
-        int aboutIdx = deleteIdx + 1;
-
-        String[] options = new String[aboutIdx + 1];
-        options[0] = "Simpan File";
-        options[1] = "Buat File Baru (.c)";
-        options[2] = "Buka File...";
-        options[3] = "Export File (.c)...";
-        options[4] = "Import File (.c)...";
-        options[fontIdx] = "Ukuran Font (" + Math.round(presenter.getCurrentFontSizeSp()) + " sp)...";
-        for (int i = 0; i < templates.length; i++) {
-            options[templateStart + i] = "Template: " + templates[i].getTitle();
-        }
-        options[deleteIdx] = "Hapus File Ini";
-        options[aboutIdx] = (availableUpdate != null && availableUpdate.isUpdateAvailable())
+        String currentArgs = presenter.getRunArgs().trim();
+        String argsLabel = currentArgs.isEmpty()
+                ? "Argumen Program (argv)..."
+                : "Argumen Program: " + currentArgs;
+        String aboutLabel = (availableUpdate != null && availableUpdate.isUpdateAvailable())
                 ? "Tentang & Update (v" + availableUpdate.getLatestVersion() + " tersedia!)"
                 : "Tentang & Update";
+
+        String[] options = new String[]{
+                "Simpan File",
+                "Buat File Baru (.c / .h)",
+                "Ganti Nama File...",
+                "Buka File...",
+                "Hapus File Ini",
+                "Export File (.c/.h)...",
+                "Import File (.c/.h)...",
+                "Cari & Ganti...",
+                "Lompat ke Baris...",
+                "Rapikan Kode (Format)",
+                "Template Kode C...",
+                "Referensi Cepat C (Cheatsheet)",
+                argsLabel,
+                "Pengaturan Editor...",
+                aboutLabel
+        };
 
         new AlertDialog.Builder(this)
                 .setTitle("File: " + presenter.getCurrentFileName())
                 .setItems(options, (dialog, which) -> {
+                    switch (which) {
+                        case 0:
+                            presenter.onSaveClicked();
+                            break;
+                        case 1:
+                            promptNewFile();
+                            break;
+                        case 2:
+                            promptRenameFile(presenter.getCurrentFileName());
+                            break;
+                        case 3:
+                            promptOpenFile();
+                            break;
+                        case 4:
+                            confirmDeleteFile(presenter.getCurrentFileName());
+                            break;
+                        case 5:
+                            launchExportFilePicker();
+                            break;
+                        case 6:
+                            launchImportFilePicker();
+                            break;
+                        case 7:
+                            openFindReplaceBar();
+                            break;
+                        case 8:
+                            showGoToLineDialog();
+                            break;
+                        case 9:
+                            if (editorView.formatCode()) {
+                                showToast("Kode dirapikan");
+                            } else {
+                                showToast("Kode sudah rapi");
+                            }
+                            break;
+                        case 10:
+                            showTemplatesDialog();
+                            break;
+                        case 11:
+                            CCheatsheetDialog.show(this, activePalette, snippet -> {
+                                editorView.insertSymbol(snippet);
+                                showToast("Contoh disisipkan");
+                            });
+                            break;
+                        case 12:
+                            showRunArgsDialog();
+                            break;
+                        case 13:
+                            showEditorSettingsDialog();
+                            break;
+                        case 14:
+                            openAboutScreen();
+                            break;
+                    }
+                })
+                .show();
+    }
+
+    private void showTabActionsDialog(String fileName) {
+        String[] actions = {"Ganti Nama", "Hapus File"};
+        new AlertDialog.Builder(this)
+                .setTitle(fileName)
+                .setItems(actions, (d, which) -> {
                     if (which == 0) {
-                        presenter.onSaveClicked();
+                        promptRenameFile(fileName);
                     } else if (which == 1) {
-                        promptNewFile();
-                    } else if (which == 2) {
-                        promptOpenFile();
-                    } else if (which == 3) {
-                        launchExportFilePicker();
-                    } else if (which == 4) {
-                        launchImportFilePicker();
-                    } else if (which == fontIdx) {
+                        confirmDeleteFile(fileName);
+                    }
+                })
+                .show();
+    }
+
+    private void showTemplatesDialog() {
+        CodeTemplate[] templates = CodeTemplate.values();
+        String[] titles = new String[templates.length];
+        for (int i = 0; i < templates.length; i++) {
+            titles[i] = templates[i].getTitle();
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Pilih Template Kode C")
+                .setItems(titles, (d, which) -> presenter.onApplyTemplate(templates[which]))
+                .show();
+    }
+
+    private void showEditorSettingsDialog() {
+        String[] items = new String[]{
+                "Ukuran Font (" + Math.round(presenter.getCurrentFontSizeSp()) + " sp)...",
+                "Word Wrap: " + (presenter.isWordWrapEnabled() ? "ON" : "OFF"),
+                "Compiler Warnings (-W): " + (presenter.isWarningsEnabled() ? "ON" : "OFF")
+        };
+        new AlertDialog.Builder(this)
+                .setTitle("Pengaturan Editor & Compiler")
+                .setItems(items, (d, which) -> {
+                    if (which == 0) {
                         showFontSizeDialog();
-                    } else if (which == deleteIdx) {
-                        confirmDeleteCurrentFile();
-                    } else if (which == aboutIdx) {
-                        openAboutScreen();
-                    } else {
-                        presenter.onApplyTemplate(templates[which - templateStart]);
+                    } else if (which == 1) {
+                        presenter.onToggleWordWrap();
+                    } else if (which == 2) {
+                        presenter.onToggleWarnings();
                     }
                 })
                 .show();
@@ -489,6 +722,168 @@ public final class MainActivity extends Activity implements IdeContract.View {
                 .setTitle("Pilih Ukuran Font")
                 .setItems(FONT_LABELS, (dialog, which) -> presenter.onFontSizeSelected(FONT_SIZES[which]))
                 .show();
+    }
+
+    private void showRunArgsDialog() {
+        EditText input = new EditText(this);
+        input.setHint("contoh: halo \"dunia 2\" 42");
+        input.setSingleLine(true);
+        input.setTypeface(Typeface.MONOSPACE);
+        String existing = presenter.getRunArgs();
+        input.setText(existing);
+        input.setSelection(existing.length());
+
+        new AlertDialog.Builder(this)
+                .setTitle("Argumen Program (argv)")
+                .setMessage("Argumen dikirim ke main(int argc, char *argv[]) saat RUN.")
+                .setView(input)
+                .setPositiveButton("Simpan & Jalankan", (d, w) ->
+                        presenter.onRunWithArgs(input.getText().toString()))
+                .setNeutralButton("Simpan Saja", (d, w) -> {
+                    presenter.onRunArgsChanged(input.getText().toString());
+                    showToast("Argumen disimpan");
+                })
+                .setNegativeButton("Batal", null)
+                .show();
+    }
+
+    private void showGoToLineDialog() {
+        int totalLines = editorView.getLogicalLineCount();
+        EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_NUMBER);
+        input.setSingleLine(true);
+        input.setHint("1 - " + totalLines);
+
+        new AlertDialog.Builder(this)
+                .setTitle("Lompat ke Baris (1 - " + totalLines + ")")
+                .setView(input)
+                .setPositiveButton("Lompat", (d, w) -> {
+                    String raw = input.getText().toString().trim();
+                    if (raw.isEmpty()) return;
+                    try {
+                        int line = Integer.parseInt(raw);
+                        int clamped = Math.max(1, Math.min(totalLines, line));
+                        editorView.jumpToLine(clamped);
+                    } catch (NumberFormatException ignored) {
+                        showToast("Nomor baris tidak valid");
+                    }
+                })
+                .setNegativeButton("Batal", null)
+                .show();
+    }
+
+    private void openFindReplaceBar() {
+        String initial = "";
+        int s = Math.max(0, editorView.getSelectionStart());
+        int e = Math.max(0, editorView.getSelectionEnd());
+        if (e > s && editorView.getText() != null) {
+            initial = editorView.getText().subSequence(s, e).toString();
+        }
+        findReplaceBar.open(initial);
+    }
+
+    private void closeFindReplaceBar() {
+        findReplaceBar.close();
+        activeSearchMatches.clear();
+        currentSearchIndex = -1;
+        editorView.clearSearchMatches();
+        editorView.requestFocus();
+    }
+
+    private void performSearch(String query, boolean caseSensitive, boolean jumpToFirst) {
+        activeSearchMatches.clear();
+        currentSearchIndex = -1;
+
+        if (query == null || query.isEmpty()) {
+            editorView.clearSearchMatches();
+            findReplaceBar.setMatchStatus(0, 0);
+            return;
+        }
+
+        String text = editorView.getText().toString();
+        String haystack = caseSensitive ? text : text.toLowerCase(Locale.ROOT);
+        String needle = caseSensitive ? query : query.toLowerCase(Locale.ROOT);
+        int needleLen = needle.length();
+
+        int idx = 0;
+        while ((idx = haystack.indexOf(needle, idx)) >= 0) {
+            activeSearchMatches.add(new int[]{idx, idx + needleLen});
+            idx += Math.max(1, needleLen);
+        }
+
+        if (activeSearchMatches.isEmpty()) {
+            editorView.clearSearchMatches();
+            findReplaceBar.setMatchStatus(0, 0);
+            return;
+        }
+
+        int cursor = Math.max(0, editorView.getSelectionStart());
+        currentSearchIndex = 0;
+        for (int i = 0; i < activeSearchMatches.size(); i++) {
+            if (activeSearchMatches.get(i)[0] >= cursor) {
+                currentSearchIndex = i;
+                break;
+            }
+        }
+
+        editorView.setSearchMatches(activeSearchMatches, currentSearchIndex);
+        findReplaceBar.setMatchStatus(currentSearchIndex + 1, activeSearchMatches.size());
+        if (jumpToFirst) {
+            int[] range = activeSearchMatches.get(currentSearchIndex);
+            editorView.jumpToRange(range[0], range[1]);
+        }
+    }
+
+    private void navigateSearch(int delta) {
+        if (activeSearchMatches.isEmpty()) return;
+        int size = activeSearchMatches.size();
+        currentSearchIndex = ((currentSearchIndex + delta) % size + size) % size;
+        editorView.setSearchMatches(activeSearchMatches, currentSearchIndex);
+        findReplaceBar.setMatchStatus(currentSearchIndex + 1, size);
+        int[] range = activeSearchMatches.get(currentSearchIndex);
+        editorView.jumpToRange(range[0], range[1]);
+    }
+
+    private void replaceCurrentMatch(String replacement) {
+        if (activeSearchMatches.isEmpty() || currentSearchIndex < 0
+                || currentSearchIndex >= activeSearchMatches.size()) {
+            return;
+        }
+        String repl = replacement == null ? "" : replacement;
+        int[] range = activeSearchMatches.get(currentSearchIndex);
+        String text = editorView.getText().toString();
+        if (range[0] < 0 || range[1] > text.length() || range[0] > range[1]) return;
+        String updated = text.substring(0, range[0]) + repl + text.substring(range[1]);
+        int cursor = range[0] + repl.length();
+        editorView.replaceTextPreservingUndo(updated, cursor, cursor);
+        performSearch(findReplaceBar.getQuery(), findReplaceBar.isCaseSensitive(), true);
+    }
+
+    private void replaceAllMatches(String query, String replacement, boolean caseSensitive) {
+        if (query == null || query.isEmpty()) return;
+        String repl = replacement == null ? "" : replacement;
+        String text = editorView.getText().toString();
+        String haystack = caseSensitive ? text : text.toLowerCase(Locale.ROOT);
+        String needle = caseSensitive ? query : query.toLowerCase(Locale.ROOT);
+
+        StringBuilder sb = new StringBuilder(text.length());
+        int pos = 0;
+        int count = 0;
+        int idx;
+        while ((idx = haystack.indexOf(needle, pos)) >= 0) {
+            sb.append(text, pos, idx);
+            sb.append(repl);
+            pos = idx + needle.length();
+            count++;
+        }
+        if (count == 0) {
+            showToast("Tidak ada kecocokan untuk diganti");
+            return;
+        }
+        sb.append(text, pos, text.length());
+        editorView.replaceTextPreservingUndo(sb.toString(), 0, 0);
+        performSearch(query, caseSensitive, false);
+        showToast("Mengganti " + count + " kecocokan");
     }
 
     private void launchExportFilePicker() {
@@ -533,12 +928,26 @@ public final class MainActivity extends Activity implements IdeContract.View {
 
     private void promptNewFile() {
         EditText input = new EditText(this);
-        input.setHint("contoh: latihan.c");
+        input.setHint("contoh: latihan.c atau utils.h");
         input.setSingleLine(true);
         new AlertDialog.Builder(this)
                 .setTitle("Buat File Baru")
                 .setView(input)
                 .setPositiveButton("Buat", (d, w) -> presenter.onCreateFile(input.getText().toString()))
+                .setNegativeButton("Batal", null)
+                .show();
+    }
+
+    private void promptRenameFile(String oldName) {
+        if (oldName == null || oldName.isEmpty()) return;
+        EditText input = new EditText(this);
+        input.setText(oldName);
+        input.setSelection(oldName.length());
+        input.setSingleLine(true);
+        new AlertDialog.Builder(this)
+                .setTitle("Ganti Nama: " + oldName)
+                .setView(input)
+                .setPositiveButton("Simpan", (d, w) -> presenter.onRenameFile(oldName, input.getText().toString()))
                 .setNegativeButton("Batal", null)
                 .show();
     }
@@ -556,10 +965,11 @@ public final class MainActivity extends Activity implements IdeContract.View {
                 .show();
     }
 
-    private void confirmDeleteCurrentFile() {
+    private void confirmDeleteFile(String fileName) {
+        if (fileName == null || fileName.isEmpty()) return;
         new AlertDialog.Builder(this)
-                .setTitle("Hapus " + presenter.getCurrentFileName() + "?")
-                .setPositiveButton("Hapus", (d, w) -> presenter.onDeleteCurrentFile())
+                .setTitle("Hapus " + fileName + "?")
+                .setPositiveButton("Hapus", (d, w) -> presenter.onDeleteFile(fileName))
                 .setNegativeButton("Batal", null)
                 .show();
     }

@@ -1,5 +1,7 @@
 package com.icl.codelabs_c.domain.port;
 
+import com.icl.codelabs_c.domain.model.CompilerOptions;
+
 import java.io.File;
 
 public interface CompilerRunner {
@@ -8,11 +10,11 @@ public interface CompilerRunner {
         void onEnvironmentReady();
         void onExecutionStarted();
         void onOutputReceived(String text, boolean isError);
-        void onExecutionFinished(int exitCode);
+        void onExecutionFinished(int exitCode, long durationMs);
     }
 
     void prepareAsync(Listener listener);
-    void run(File sourceFile, Listener listener);
+    void run(File sourceFile, CompilerOptions options, Listener listener);
     boolean sendInput(String line);
     void stop();
     boolean isRunning();
