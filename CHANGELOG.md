@@ -2,6 +2,11 @@
 
 All notable changes to **Codelabs C** are documented in this file.
 
+## [v0.0.2] - 2026-12-08
+
+### Added
+- Added `HOME` (smart line start), `END` (line end), `ALL` (select all), and `DEL` (forward delete / delete selection) buttons to the editor symbol bar (`SymbolBarView`, `CodeEditorView`, `MainActivity`).
+
 ## [v0.0.1] - 2026-12-06
 
 ### Fixed

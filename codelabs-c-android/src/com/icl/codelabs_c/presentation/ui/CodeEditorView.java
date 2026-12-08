@@ -314,6 +314,85 @@ public final class CodeEditorView extends EditText {
         requestFocus();
     }
 
+    public void selectAllText() {
+        Editable editable = getText();
+        if (editable == null) return;
+        requestFocus();
+        if (editable.length() == 0) {
+            setSelection(0);
+            return;
+        }
+        setSelection(0, editable.length());
+        onTextContextMenuItem(android.R.id.selectAll);
+    }
+
+    public void deleteForwardOrSelection() {
+        Editable editable = getText();
+        if (editable == null) return;
+        int rawStart = getSelectionStart();
+        int rawEnd = getSelectionEnd();
+        if (rawStart < 0 || rawEnd < 0) {
+            requestFocus();
+            return;
+        }
+        int min = Math.max(0, Math.min(rawStart, rawEnd));
+        int max = Math.max(0, Math.max(rawStart, rawEnd));
+        if (min != max) {
+            handler.removeCallbacks(snapshotRunnable);
+            recordSnapshotNow();
+            editable.delete(min, max);
+            setSelection(Math.min(min, editable.length()));
+            requestFocus();
+            return;
+        }
+        if (min < editable.length()) {
+            int deleteEnd = min + 1;
+            if (deleteEnd < editable.length()
+                    && Character.isHighSurrogate(editable.charAt(min))
+                    && Character.isLowSurrogate(editable.charAt(deleteEnd))) {
+                deleteEnd++;
+            }
+            editable.delete(min, deleteEnd);
+            setSelection(Math.min(min, editable.length()));
+        }
+        requestFocus();
+    }
+
+    public void moveCursorToLineStart() {
+        Editable editable = getText();
+        if (editable == null) return;
+        int start = Math.max(0, getSelectionStart());
+        int end = Math.max(0, getSelectionEnd());
+        int pos = Math.min(Math.min(start, end), editable.length());
+        int lineStart = pos;
+        while (lineStart > 0 && editable.charAt(lineStart - 1) != '\n') {
+            lineStart--;
+        }
+        int firstNonWs = lineStart;
+        while (firstNonWs < editable.length()
+                && (editable.charAt(firstNonWs) == ' ' || editable.charAt(firstNonWs) == '\t')) {
+            firstNonWs++;
+        }
+        boolean hasContentAfterIndent = firstNonWs < editable.length() && editable.charAt(firstNonWs) != '\n';
+        int target = (start != end || !hasContentAfterIndent || pos == firstNonWs) ? lineStart : firstNonWs;
+        setSelection(target);
+        requestFocus();
+    }
+
+    public void moveCursorToLineEnd() {
+        Editable editable = getText();
+        if (editable == null) return;
+        int start = Math.max(0, getSelectionStart());
+        int end = Math.max(0, getSelectionEnd());
+        int pos = Math.min(Math.max(start, end), editable.length());
+        int lineEnd = pos;
+        while (lineEnd < editable.length() && editable.charAt(lineEnd) != '\n') {
+            lineEnd++;
+        }
+        setSelection(lineEnd);
+        requestFocus();
+    }
+
     private void scheduleHighlight() {
         handler.removeCallbacks(highlightRunnable);
         handler.postDelayed(highlightRunnable, 90);

@@ -149,6 +149,26 @@ public final class MainActivity extends Activity implements IdeContract.View {
             }
 
             @Override
+            public void onSelectAllTapped() {
+                editorView.selectAllText();
+            }
+
+            @Override
+            public void onDeleteTapped() {
+                editorView.deleteForwardOrSelection();
+            }
+
+            @Override
+            public void onHomeTapped() {
+                editorView.moveCursorToLineStart();
+            }
+
+            @Override
+            public void onEndTapped() {
+                editorView.moveCursorToLineEnd();
+            }
+
+            @Override
             public void onSymbolTapped(String symbol) {
                 editorView.insertSymbol(symbol);
             }

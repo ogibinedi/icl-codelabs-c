@@ -19,6 +19,10 @@ public final class SymbolBarView extends HorizontalScrollView {
         void onUndoTapped();
         void onRedoTapped();
         void onArrowTapped(Direction direction);
+        void onSelectAllTapped();
+        void onDeleteTapped();
+        void onHomeTapped();
+        void onEndTapped();
         void onSymbolTapped(String symbol);
     }
 
@@ -62,6 +66,11 @@ public final class SymbolBarView extends HorizontalScrollView {
             row.addView(btn, UiFactory.wrapWithRightMargin(context, 4));
         }
 
+        addActionButton(context, "HOME", "Home", listener::onHomeTapped);
+        addActionButton(context, "END", "End", listener::onEndTapped);
+        addActionButton(context, "ALL", "Select all", listener::onSelectAllTapped);
+        addActionButton(context, "DEL", "Delete", listener::onDeleteTapped);
+
         for (String[] pair : SYMBOLS) {
             TextView btn = UiFactory.createMonoButton(context, pair[0], 13f, 11, 6);
             btn.setGravity(Gravity.CENTER);
@@ -69,6 +78,14 @@ public final class SymbolBarView extends HorizontalScrollView {
             row.addView(btn, UiFactory.wrapWithRightMargin(context, 4));
         }
         addView(row);
+    }
+
+    private void addActionButton(Context context, String label, String contentDesc, Runnable action) {
+        TextView btn = UiFactory.createMonoButton(context, label, 13f, 10, 6);
+        btn.setGravity(Gravity.CENTER);
+        btn.setContentDescription(contentDesc);
+        btn.setOnClickListener(v -> action.run());
+        row.addView(btn, UiFactory.wrapWithRightMargin(context, 4));
     }
 
     public void applyTheme(ThemePalette palette) {
