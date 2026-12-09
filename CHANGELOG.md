@@ -2,6 +2,13 @@
 
 All notable changes to **Codelabs C** are documented in this file.
 
+## [v0.0.6] - 2026-12-09
+
+### Added
+- **Lightweight Menu Icons**:
+  - Added 19 `24dp` `VectorDrawable` icons (`res/drawable/ic_menu_*.xml`) and a reusable `ViewHolder`-based `IconMenuAdapter` for crisp, zero-bloat menu rendering.
+  - Wired theme-tinted icons into the file dropdown menu, tab long-press action menu, and editor/compiler settings dialog in `MainActivity` (with danger tint for file deletion and warning/update status accents).
+
 ## [v0.0.5] - 2026-12-09
 
 ### Added

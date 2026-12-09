@@ -22,6 +22,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.icl.codelabs_c.R;
 import com.icl.codelabs_c.data.CAutoCompleteEngine;
 import com.icl.codelabs_c.data.DocumentIoHelper;
 import com.icl.codelabs_c.data.FileWorkspaceRepository;
@@ -697,31 +698,36 @@ public final class MainActivity extends Activity implements IdeContract.View {
         String argsLabel = currentArgs.isEmpty()
                 ? "Argumen Program (argv)..."
                 : "Argumen Program: " + currentArgs;
-        String aboutLabel = (availableUpdate != null && availableUpdate.isUpdateAvailable())
+        boolean hasUpdate = availableUpdate != null && availableUpdate.isUpdateAvailable();
+        String aboutLabel = hasUpdate
                 ? "Tentang & Update (v" + availableUpdate.getLatestVersion() + " tersedia!)"
                 : "Tentang & Update";
 
-        String[] options = new String[]{
-                "Simpan File",
-                "Buat File Baru (.c / .h)",
-                "Ganti Nama File...",
-                "Buka File...",
-                "Hapus File Ini",
-                "Export File (.c/.h)...",
-                "Import File (.c/.h)...",
-                "Cari & Ganti...",
-                "Lompat ke Baris...",
-                "Rapikan Kode (Format)",
-                "Template Kode C...",
-                "Referensi Cepat C (Cheatsheet)",
-                argsLabel,
-                "Pengaturan Editor...",
-                aboutLabel
+        int accentTint = activePalette.synType;
+        int dangerTint = activePalette.termStderr;
+        int infoTint = hasUpdate ? activePalette.termInputEcho : accentTint;
+
+        IconMenuAdapter.MenuItem[] items = new IconMenuAdapter.MenuItem[]{
+                new IconMenuAdapter.MenuItem(R.drawable.ic_menu_save, "Simpan File", accentTint),
+                new IconMenuAdapter.MenuItem(R.drawable.ic_menu_file_add, "Buat File Baru (.c / .h)", accentTint),
+                new IconMenuAdapter.MenuItem(R.drawable.ic_menu_rename, "Ganti Nama File...", accentTint),
+                new IconMenuAdapter.MenuItem(R.drawable.ic_menu_folder_open, "Buka File...", accentTint),
+                new IconMenuAdapter.MenuItem(R.drawable.ic_menu_delete, "Hapus File Ini", dangerTint, dangerTint),
+                new IconMenuAdapter.MenuItem(R.drawable.ic_menu_export, "Export File (.c/.h)...", accentTint),
+                new IconMenuAdapter.MenuItem(R.drawable.ic_menu_import, "Import File (.c/.h)...", accentTint),
+                new IconMenuAdapter.MenuItem(R.drawable.ic_menu_search, "Cari & Ganti...", accentTint),
+                new IconMenuAdapter.MenuItem(R.drawable.ic_menu_goto_line, "Lompat ke Baris...", accentTint),
+                new IconMenuAdapter.MenuItem(R.drawable.ic_menu_format, "Rapikan Kode (Format)", accentTint),
+                new IconMenuAdapter.MenuItem(R.drawable.ic_menu_template, "Template Kode C...", accentTint),
+                new IconMenuAdapter.MenuItem(R.drawable.ic_menu_book, "Referensi Cepat C (Cheatsheet)", accentTint),
+                new IconMenuAdapter.MenuItem(R.drawable.ic_menu_terminal, argsLabel, accentTint),
+                new IconMenuAdapter.MenuItem(R.drawable.ic_menu_settings, "Pengaturan Editor...", accentTint),
+                new IconMenuAdapter.MenuItem(R.drawable.ic_menu_info, aboutLabel, infoTint)
         };
 
         new AlertDialog.Builder(this)
                 .setTitle("File: " + presenter.getCurrentFileName())
-                .setItems(options, (dialog, which) -> {
+                .setAdapter(new IconMenuAdapter(this, items), (dialog, which) -> {
                     switch (which) {
                         case 0:
                             presenter.onSaveClicked();
@@ -781,10 +787,16 @@ public final class MainActivity extends Activity implements IdeContract.View {
     }
 
     private void showTabActionsDialog(String fileName) {
-        String[] actions = {"Tutup Tab", "Ganti Nama", "Hapus File"};
+        int accentTint = activePalette.synType;
+        int dangerTint = activePalette.termStderr;
+        IconMenuAdapter.MenuItem[] items = new IconMenuAdapter.MenuItem[]{
+                new IconMenuAdapter.MenuItem(R.drawable.ic_menu_close, "Tutup Tab", accentTint),
+                new IconMenuAdapter.MenuItem(R.drawable.ic_menu_rename, "Ganti Nama", accentTint),
+                new IconMenuAdapter.MenuItem(R.drawable.ic_menu_delete, "Hapus File", dangerTint, dangerTint)
+        };
         new AlertDialog.Builder(this)
                 .setTitle(fileName)
-                .setItems(actions, (d, which) -> {
+                .setAdapter(new IconMenuAdapter(this, items), (d, which) -> {
                     if (which == 0) {
                         presenter.onCloseTab(fileName);
                     } else if (which == 1) {
@@ -809,14 +821,24 @@ public final class MainActivity extends Activity implements IdeContract.View {
     }
 
     private void showEditorSettingsDialog() {
-        String[] items = new String[]{
-                "Ukuran Font (" + Math.round(presenter.getCurrentFontSizeSp()) + " sp)...",
-                "Word Wrap: " + (presenter.isWordWrapEnabled() ? "ON" : "OFF"),
-                "Compiler Warnings (-W): " + (presenter.isWarningsEnabled() ? "ON" : "OFF")
+        int accentTint = activePalette.synType;
+        IconMenuAdapter.MenuItem[] items = new IconMenuAdapter.MenuItem[]{
+                new IconMenuAdapter.MenuItem(
+                        R.drawable.ic_menu_font,
+                        "Ukuran Font (" + Math.round(presenter.getCurrentFontSizeSp()) + " sp)...",
+                        accentTint),
+                new IconMenuAdapter.MenuItem(
+                        R.drawable.ic_menu_wrap,
+                        "Word Wrap: " + (presenter.isWordWrapEnabled() ? "ON" : "OFF"),
+                        accentTint),
+                new IconMenuAdapter.MenuItem(
+                        R.drawable.ic_menu_warning,
+                        "Compiler Warnings (-W): " + (presenter.isWarningsEnabled() ? "ON" : "OFF"),
+                        activePalette.warningAccent)
         };
         new AlertDialog.Builder(this)
                 .setTitle("Pengaturan Editor & Compiler")
-                .setItems(items, (d, which) -> {
+                .setAdapter(new IconMenuAdapter(this, items), (d, which) -> {
                     if (which == 0) {
                         showFontSizeDialog();
                     } else if (which == 1) {
