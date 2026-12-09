@@ -56,6 +56,7 @@ public interface IdeContract {
         void onSendInput(String line);
         void onCreateFile(String rawName);
         void onOpenFile(String fileName);
+        void onCloseTab(String fileName);
         void onRenameFile(String oldName, String rawNewName);
         void onDeleteFile(String fileName);
         void onFileImported(SourceFile importedFile);

@@ -18,8 +18,23 @@ public final class FileTabBarView extends LinearLayout {
 
     public interface Listener {
         void onTabSelected(String fileName);
+        void onTabClosed(String fileName);
         void onTabLongPressed(String fileName);
         void onNewTabClicked();
+    }
+
+    private static final class TabViews {
+        final String fileName;
+        final LinearLayout container;
+        final TextView labelView;
+        final TextView closeBtn;
+
+        TabViews(String fileName, LinearLayout container, TextView labelView, TextView closeBtn) {
+            this.fileName = fileName;
+            this.container = container;
+            this.labelView = labelView;
+            this.closeBtn = closeBtn;
+        }
     }
 
     private final HorizontalScrollView scrollView;
@@ -28,6 +43,7 @@ public final class FileTabBarView extends LinearLayout {
     private final Listener listener;
 
     private final List<String> fileNames = new ArrayList<>();
+    private final List<TabViews> tabViews = new ArrayList<>();
     private String activeFileName = "";
     private boolean isDirty = false;
     private ThemePalette palette = ThemePalette.CLASSIC_BLUE;
@@ -86,36 +102,60 @@ public final class FileTabBarView extends LinearLayout {
 
     private void rebuildTabs() {
         tabRow.removeAllViews();
+        tabViews.clear();
         Context ctx = getContext();
         for (int i = 0; i < fileNames.size(); i++) {
             final String name = fileNames.get(i);
-            TextView tab = new TextView(ctx);
-            tab.setTag(name);
-            tab.setText(formatTabLabel(name));
-            tab.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-            tab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-            tab.setSingleLine(true);
-            tab.setPadding(
-                    UiFactory.dp(ctx, 10), UiFactory.dp(ctx, 4),
-                    UiFactory.dp(ctx, 10), UiFactory.dp(ctx, 4));
-            tab.setOnClickListener(v -> listener.onTabSelected(name));
-            tab.setOnLongClickListener(v -> {
+
+            LinearLayout container = new LinearLayout(ctx);
+            container.setOrientation(HORIZONTAL);
+            container.setGravity(Gravity.CENTER_VERTICAL);
+            container.setTag(name);
+            container.setOnClickListener(v -> listener.onTabSelected(name));
+            container.setOnLongClickListener(v -> {
                 listener.onTabLongPressed(name);
                 return true;
             });
-            tabRow.addView(tab, UiFactory.wrapWithRightMargin(ctx, 4));
+
+            TextView labelView = new TextView(ctx);
+            labelView.setText(formatTabLabel(name));
+            labelView.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+            labelView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            labelView.setSingleLine(true);
+            labelView.setPadding(
+                    UiFactory.dp(ctx, 10), UiFactory.dp(ctx, 5),
+                    UiFactory.dp(ctx, 4), UiFactory.dp(ctx, 5));
+            labelView.setOnClickListener(v -> listener.onTabSelected(name));
+            labelView.setOnLongClickListener(v -> {
+                listener.onTabLongPressed(name);
+                return true;
+            });
+            container.addView(labelView);
+
+            TextView closeBtn = new TextView(ctx);
+            closeBtn.setText("✕");
+            closeBtn.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+            closeBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+            closeBtn.setGravity(Gravity.CENTER);
+            closeBtn.setSingleLine(true);
+            closeBtn.setPadding(
+                    UiFactory.dp(ctx, 6), UiFactory.dp(ctx, 5),
+                    UiFactory.dp(ctx, 8), UiFactory.dp(ctx, 5));
+            closeBtn.setContentDescription("Tutup " + name);
+            closeBtn.setOnClickListener(v -> listener.onTabClosed(name));
+            container.addView(closeBtn);
+
+            tabRow.addView(container, UiFactory.wrapWithRightMargin(ctx, 4));
+            tabViews.add(new TabViews(name, container, labelView, closeBtn));
         }
         refreshTabStyles();
         scrollToActiveTab();
     }
 
     private void updateTabLabels() {
-        for (int i = 0; i < tabRow.getChildCount(); i++) {
-            View child = tabRow.getChildAt(i);
-            if (child instanceof TextView && child.getTag() instanceof String) {
-                String name = (String) child.getTag();
-                ((TextView) child).setText(formatTabLabel(name));
-            }
+        for (int i = 0; i < tabViews.size(); i++) {
+            TabViews tv = tabViews.get(i);
+            tv.labelView.setText(formatTabLabel(tv.fileName));
         }
     }
 
@@ -127,22 +167,22 @@ public final class FileTabBarView extends LinearLayout {
     }
 
     private void refreshTabStyles() {
-        for (int i = 0; i < tabRow.getChildCount(); i++) {
-            View child = tabRow.getChildAt(i);
-            if (!(child instanceof TextView) || !(child.getTag() instanceof String)) continue;
-            TextView tab = (TextView) child;
-            String name = (String) tab.getTag();
-            boolean active = name.equals(activeFileName);
-            tab.setBackgroundColor(active ? palette.tabActiveBg : palette.tabInactiveBg);
-            tab.setTextColor(active ? palette.tabActiveText : palette.tabInactiveText);
+        for (int i = 0; i < tabViews.size(); i++) {
+            TabViews tv = tabViews.get(i);
+            boolean active = tv.fileName.equals(activeFileName);
+            int textColor = active ? palette.tabActiveText : palette.tabInactiveText;
+            tv.container.setBackgroundColor(active ? palette.tabActiveBg : palette.tabInactiveBg);
+            tv.labelView.setTextColor(textColor);
+            tv.closeBtn.setTextColor(textColor);
+            tv.closeBtn.setAlpha(active ? 0.85f : 0.75f);
         }
     }
 
     private void scrollToActiveTab() {
-        for (int i = 0; i < tabRow.getChildCount(); i++) {
-            View child = tabRow.getChildAt(i);
-            if (activeFileName.equals(child.getTag())) {
-                final View target = child;
+        for (int i = 0; i < tabViews.size(); i++) {
+            TabViews tv = tabViews.get(i);
+            if (activeFileName.equals(tv.fileName)) {
+                final View target = tv.container;
                 scrollView.post(() -> {
                     int left = target.getLeft();
                     int right = target.getRight();

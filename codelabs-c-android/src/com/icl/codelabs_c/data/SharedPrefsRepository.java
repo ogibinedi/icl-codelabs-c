@@ -5,11 +5,15 @@ import android.content.SharedPreferences;
 
 import com.icl.codelabs_c.domain.port.PreferencesRepository;
 
+import java.util.ArrayList;
+import java.util.List;
+
 public final class SharedPrefsRepository implements PreferencesRepository {
 
     private static final String PREFS_NAME = "codelabs_c_prefs";
     private static final String KEY_THEME = "theme";
     private static final String KEY_LAST_FILE = "last_file";
+    private static final String KEY_OPEN_TABS = "open_tabs";
     private static final String KEY_FONT_SIZE = "font_size_sp";
     private static final String KEY_WORD_WRAP = "word_wrap";
     private static final String KEY_WARNINGS = "compiler_warnings";
@@ -41,6 +45,42 @@ public final class SharedPrefsRepository implements PreferencesRepository {
     @Override
     public void setLastOpenedFile(String fileName) {
         prefs.edit().putString(KEY_LAST_FILE, fileName).apply();
+    }
+
+    @Override
+    public List<String> getOpenTabs() {
+        if (!prefs.contains(KEY_OPEN_TABS)) {
+            return null;
+        }
+        String raw = prefs.getString(KEY_OPEN_TABS, "");
+        List<String> tabs = new ArrayList<>();
+        if (raw != null && !raw.isEmpty()) {
+            String[] parts = raw.split("\n");
+            for (String part : parts) {
+                String trimmed = part.trim();
+                if (!trimmed.isEmpty() && !tabs.contains(trimmed)) {
+                    tabs.add(trimmed);
+                }
+            }
+        }
+        return tabs;
+    }
+
+    @Override
+    public void setOpenTabs(List<String> fileNames) {
+        StringBuilder sb = new StringBuilder();
+        if (fileNames != null) {
+            for (String name : fileNames) {
+                if (name == null) continue;
+                String trimmed = name.trim();
+                if (trimmed.isEmpty()) continue;
+                if (sb.length() > 0) {
+                    sb.append('\n');
+                }
+                sb.append(trimmed);
+            }
+        }
+        prefs.edit().putString(KEY_OPEN_TABS, sb.toString()).apply();
     }
 
     @Override

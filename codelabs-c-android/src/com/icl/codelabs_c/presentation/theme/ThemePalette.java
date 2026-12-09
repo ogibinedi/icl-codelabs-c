@@ -31,6 +31,10 @@ public final class ThemePalette {
     public final int tabActiveText;
     public final int tabInactiveBg;
     public final int tabInactiveText;
+    public final int popupBg;
+    public final int popupBorder;
+    public final int popupSelectedBg;
+    public final int popupSelectedText;
 
     public final int synKeyword;
     public final int synType;
@@ -64,6 +68,7 @@ public final class ThemePalette {
             int errorLineBg, int warningLineBg, int warningAccent,
             int searchMatchBg, int searchActiveMatchBg,
             int tabBarBg, int tabActiveBg, int tabActiveText, int tabInactiveBg, int tabInactiveText,
+            int popupBg, int popupBorder, int popupSelectedBg, int popupSelectedText,
             int synKeyword, int synType, int synFunction, int synPreproc, int synString, int synNumber, int synComment,
             int symbolBarBg, int symbolBtnBg, int symbolBtnText,
             int termHeaderBg, int termHeaderText, int termBg,
@@ -97,6 +102,10 @@ public final class ThemePalette {
         this.tabActiveText = tabActiveText;
         this.tabInactiveBg = tabInactiveBg;
         this.tabInactiveText = tabInactiveText;
+        this.popupBg = popupBg;
+        this.popupBorder = popupBorder;
+        this.popupSelectedBg = popupSelectedBg;
+        this.popupSelectedText = popupSelectedText;
         this.synKeyword = synKeyword;
         this.synType = synType;
         this.synFunction = synFunction;
@@ -136,6 +145,7 @@ public final class ThemePalette {
             0x66CC0000, 0x55AA8800, 0xFFFFDD55,
             0x66AAAA00, 0xBBFF8800,
             0xFF000077, 0xFF0000AA, 0xFFFFFF55, 0xFF000060, 0xFF88CCCC,
+            0xFF000060, 0xFF55FFFF, 0xFF006677, 0xFFFFFFFF,
             0xFFFFFFFF, 0xFF55FFFF, 0xFFFFCC55, 0xFF55FF55, 0xFF55FFAA, 0xFFFF55FF, 0xFFAAAAAA,
             0xFF00AAAA, 0xFF008080, 0xFFFFFFFF,
             0xFFC0C0C0, 0xFF000000, 0xFF000000,
@@ -152,6 +162,7 @@ public final class ThemePalette {
             0x44F85149, 0x44D29922, 0xFFD29922,
             0x559E6A03, 0x99F0883E,
             0xFF0D1117, 0xFF1F2937, 0xFFE6EDF3, 0xFF161B22, 0xFF8B949E,
+            0xFF161B22, 0xFF30363D, 0xFF264F78, 0xFFFFFFFF,
             0xFFFF7B72, 0xFF79C0FF, 0xFFD2A8FF, 0xFFFFA657, 0xFFA5D6FF, 0xFF79C0FF, 0xFF8B949E,
             0xFF161B22, 0xFF21262D, 0xFFE6EDF3,
             0xFF161B22, 0xFFC9D1D9, 0xFF080B0F,

@@ -16,6 +16,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -75,9 +76,10 @@ public final class MainActivity extends Activity implements IdeContract.View {
 
     private FileTabBarView fileTabBar;
     private FindReplaceBarView findReplaceBar;
+    private FrameLayout editorContainer;
     private ScrollView editorScroll;
     private CodeEditorView editorView;
-    private SuggestionBarView suggestionBar;
+    private SuggestionPopupView suggestionPopup;
     private SymbolBarView symbolBar;
     private TerminalPanelView terminalPanel;
 
@@ -85,6 +87,8 @@ public final class MainActivity extends Activity implements IdeContract.View {
 
     private final List<int[]> activeSearchMatches = new ArrayList<>();
     private int currentSearchIndex = -1;
+    private int lastSuggestedCursor = -1;
+    private int lastSuggestedTokenStart = -1;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -121,6 +125,10 @@ public final class MainActivity extends Activity implements IdeContract.View {
 
     @Override
     public void onBackPressed() {
+        if (suggestionPopup != null && suggestionPopup.hasItems()) {
+            dismissSuggestions();
+            return;
+        }
         if (findReplaceBar != null && findReplaceBar.isOpen()) {
             closeFindReplaceBar();
             return;
@@ -142,6 +150,11 @@ public final class MainActivity extends Activity implements IdeContract.View {
             @Override
             public void onTabSelected(String fileName) {
                 presenter.onOpenFile(fileName);
+            }
+
+            @Override
+            public void onTabClosed(String fileName) {
+                presenter.onCloseTab(fileName);
             }
 
             @Override
@@ -189,14 +202,35 @@ public final class MainActivity extends Activity implements IdeContract.View {
         });
         rootLayout.addView(findReplaceBar, UiFactory.matchWrap());
 
+        editorContainer = new FrameLayout(this);
         editorScroll = new ScrollView(this);
         editorScroll.setFillViewport(true);
+        editorScroll.setOnScrollChangeListener((v, sx, sy, osx, osy) -> repositionSuggestionPopupIfOpen());
         editorView = new CodeEditorView(this);
         editorView.setHint("// Tulis kode C di sini...");
         editorView.setEditorListener(new CodeEditorView.EditorListener() {
             @Override
-            public void onCursorOrTextChanged(String text, int cursorPos) {
-                suggestionBar.setSuggestions(autoCompleteEngine.suggest(text, cursorPos));
+            public void onTypingTextChanged(String text, int cursorPos) {
+                updateInlineSuggestions(text, cursorPos);
+            }
+
+            @Override
+            public void onCursorMoved(int selStart, int selEnd) {
+                if (suggestionPopup.hasItems() && (selStart != selEnd || selStart != lastSuggestedCursor)) {
+                    dismissSuggestions();
+                }
+            }
+
+            @Override
+            public void onEditorScrollChanged() {
+                repositionSuggestionPopupIfOpen();
+            }
+
+            @Override
+            public void onEditorTouched() {
+                if (suggestionPopup.hasItems()) {
+                    dismissSuggestions();
+                }
             }
 
             @Override
@@ -214,12 +248,12 @@ public final class MainActivity extends Activity implements IdeContract.View {
 
             @Override
             public boolean shouldInterceptEnter() {
-                return suggestionBar.hasSuggestions();
+                return suggestionPopup.hasSuggestions();
             }
 
             @Override
             public void onEnterIntercepted() {
-                CompletionItem selected = suggestionBar.getSelectedItem();
+                CompletionItem selected = suggestionPopup.getSelectedItem();
                 if (selected != null) {
                     acceptSuggestion(selected);
                 }
@@ -227,10 +261,20 @@ public final class MainActivity extends Activity implements IdeContract.View {
         });
         editorScroll.addView(editorView, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        rootLayout.addView(editorScroll, UiFactory.weightedVertical(1.0f));
+        editorContainer.addView(editorScroll, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        suggestionBar = new SuggestionBarView(this, this::acceptSuggestion);
-        rootLayout.addView(suggestionBar, UiFactory.matchWrap());
+        suggestionPopup = new SuggestionPopupView(this, this::acceptSuggestion);
+        editorContainer.addView(suggestionPopup, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.START));
+        editorContainer.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (r - l != or - ol || b - t != ob - ot) {
+                repositionSuggestionPopupIfOpen();
+            }
+        });
+
+        rootLayout.addView(editorContainer, UiFactory.weightedVertical(1.0f));
 
         symbolBar = new SymbolBarView(this, new SymbolBarView.Listener() {
             @Override
@@ -325,15 +369,15 @@ public final class MainActivity extends Activity implements IdeContract.View {
                 editorView.moveCursorHorizontal(1);
                 break;
             case UP:
-                if (suggestionBar.hasSuggestions()) {
-                    suggestionBar.moveSelection(-1);
+                if (suggestionPopup.hasSuggestions()) {
+                    suggestionPopup.moveSelection(-1);
                 } else {
                     editorView.moveCursorVertical(-1);
                 }
                 break;
             case DOWN:
-                if (suggestionBar.hasSuggestions()) {
-                    suggestionBar.moveSelection(1);
+                if (suggestionPopup.hasSuggestions()) {
+                    suggestionPopup.moveSelection(1);
                 } else {
                     editorView.moveCursorVertical(1);
                 }
@@ -341,12 +385,76 @@ public final class MainActivity extends Activity implements IdeContract.View {
         }
     }
 
+    private void updateInlineSuggestions(String text, int cursorPos) {
+        List<CompletionItem> suggestions = autoCompleteEngine.suggest(text, cursorPos);
+        if (suggestions.isEmpty()) {
+            dismissSuggestions();
+            return;
+        }
+        int tokenStart = autoCompleteEngine.findTokenStart(text, cursorPos);
+        String prefix = (tokenStart >= 0 && tokenStart <= cursorPos && cursorPos <= text.length())
+                ? text.substring(tokenStart, cursorPos)
+                : "";
+        lastSuggestedCursor = cursorPos;
+        lastSuggestedTokenStart = tokenStart;
+        suggestionPopup.setSuggestions(suggestions, prefix);
+        repositionSuggestionPopupIfOpen();
+        editorView.post(this::repositionSuggestionPopupIfOpen);
+    }
+
+    private void dismissSuggestions() {
+        lastSuggestedCursor = -1;
+        lastSuggestedTokenStart = -1;
+        if (suggestionPopup != null) {
+            suggestionPopup.clear();
+        }
+    }
+
+    private void repositionSuggestionPopupIfOpen() {
+        if (suggestionPopup == null || !suggestionPopup.hasItems()) return;
+        int viewportW = editorContainer.getWidth();
+        int viewportH = editorContainer.getHeight();
+        if (viewportW <= 0 || viewportH <= 0) return;
+
+        int[] bounds = new int[3];
+        if (!editorView.getOffsetBoundsInEditor(lastSuggestedTokenStart, bounds)) {
+            return;
+        }
+
+        int anchorX = bounds[0] + editorView.getLeft() - editorScroll.getScrollX();
+        int lineTopY = bounds[1] + editorView.getTop() - editorScroll.getScrollY();
+        int lineBottomY = bounds[2] + editorView.getTop() - editorScroll.getScrollY();
+
+        int margin = UiFactory.dp(this, 6);
+        int preferredW = UiFactory.dp(this, 248);
+        int popupW = Math.min(preferredW, Math.max(1, viewportW - margin * 2));
+        int contentH = suggestionPopup.measureDesiredHeight(popupW);
+
+        int[] placement = SuggestionPopupView.computePlacement(
+                anchorX, lineTopY, lineBottomY,
+                viewportW, viewportH,
+                editorView.getGutterWidthPx() + UiFactory.dp(this, 4),
+                preferredW, contentH,
+                UiFactory.dp(this, 176), UiFactory.dp(this, 72),
+                margin, UiFactory.dp(this, 2));
+        if (placement == null) {
+            dismissSuggestions();
+            return;
+        }
+
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                placement[2], placement[3], Gravity.TOP | Gravity.START);
+        lp.leftMargin = placement[0];
+        lp.topMargin = placement[1];
+        suggestionPopup.setLayoutParams(lp);
+    }
+
     private void acceptSuggestion(CompletionItem item) {
         String source = editorView.getText().toString();
         int cursor = Math.max(0, editorView.getSelectionStart());
         int tokenStart = autoCompleteEngine.findTokenStart(source, cursor);
         editorView.replaceRange(tokenStart, cursor, item.getInsertText(), item.getCursorBackOffset());
-        suggestionBar.clear();
+        dismissSuggestions();
     }
 
     private LinearLayout buildTopBar() {
@@ -421,7 +529,7 @@ public final class MainActivity extends Activity implements IdeContract.View {
     }
 
     private void applyTerminalSize() {
-        LinearLayout.LayoutParams editorLp = (LinearLayout.LayoutParams) editorScroll.getLayoutParams();
+        LinearLayout.LayoutParams editorLp = (LinearLayout.LayoutParams) editorContainer.getLayoutParams();
         LinearLayout.LayoutParams termLp = (LinearLayout.LayoutParams) terminalPanel.getLayoutParams();
 
         if (terminalState == TERM_NORMAL) {
@@ -440,7 +548,7 @@ public final class MainActivity extends Activity implements IdeContract.View {
             termLp.weight = 0f;
             terminalPanel.setBodyVisible(false, "▲");
         }
-        editorScroll.setLayoutParams(editorLp);
+        editorContainer.setLayoutParams(editorLp);
         terminalPanel.setLayoutParams(termLp);
     }
 
@@ -477,9 +585,10 @@ public final class MainActivity extends Activity implements IdeContract.View {
 
         fileTabBar.applyTheme(p);
         findReplaceBar.applyTheme(p);
+        editorContainer.setBackgroundColor(p.editorBg);
         editorScroll.setBackgroundColor(p.editorBg);
         editorView.applyTheme(p);
-        suggestionBar.applyTheme(p);
+        suggestionPopup.applyTheme(p);
         symbolBar.applyTheme(p);
         terminalPanel.applyTheme(p);
     }
@@ -499,7 +608,7 @@ public final class MainActivity extends Activity implements IdeContract.View {
     public void displaySourceFile(SourceFile file) {
         updateFileHeader(file.getName(), false);
         editorView.loadContentWithFreshHistory(file.getContent());
-        suggestionBar.clear();
+        dismissSuggestions();
         if (findReplaceBar.isOpen()) {
             performSearch(findReplaceBar.getQuery(), findReplaceBar.isCaseSensitive(), false);
         }
@@ -514,7 +623,7 @@ public final class MainActivity extends Activity implements IdeContract.View {
     @Override
     public void updateWorkspaceTabs(List<String> fileNames, String activeFileName, boolean isDirty) {
         fileTabBar.setFiles(fileNames, activeFileName, isDirty);
-        autoCompleteEngine.setWorkspaceHeaders(fileNames);
+        autoCompleteEngine.setWorkspaceHeaders(presenter.getWorkspaceFileNames());
     }
 
     @Override
@@ -525,7 +634,7 @@ public final class MainActivity extends Activity implements IdeContract.View {
     @Override
     public void setEditorContent(String content) {
         editorView.replaceTextPreservingUndo(content, 0, 0);
-        suggestionBar.clear();
+        dismissSuggestions();
     }
 
     @Override
@@ -672,13 +781,15 @@ public final class MainActivity extends Activity implements IdeContract.View {
     }
 
     private void showTabActionsDialog(String fileName) {
-        String[] actions = {"Ganti Nama", "Hapus File"};
+        String[] actions = {"Tutup Tab", "Ganti Nama", "Hapus File"};
         new AlertDialog.Builder(this)
                 .setTitle(fileName)
                 .setItems(actions, (d, which) -> {
                     if (which == 0) {
-                        promptRenameFile(fileName);
+                        presenter.onCloseTab(fileName);
                     } else if (which == 1) {
+                        promptRenameFile(fileName);
+                    } else if (which == 2) {
                         confirmDeleteFile(fileName);
                     }
                 })
@@ -773,6 +884,7 @@ public final class MainActivity extends Activity implements IdeContract.View {
     }
 
     private void openFindReplaceBar() {
+        dismissSuggestions();
         String initial = "";
         int s = Math.max(0, editorView.getSelectionStart());
         int e = Math.max(0, editorView.getSelectionEnd());

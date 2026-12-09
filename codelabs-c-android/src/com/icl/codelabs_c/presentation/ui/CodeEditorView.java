@@ -32,7 +32,10 @@ import java.util.Map;
 public final class CodeEditorView extends EditText {
 
     public interface EditorListener {
-        void onCursorOrTextChanged(String text, int cursorPos);
+        void onTypingTextChanged(String text, int cursorPos);
+        void onCursorMoved(int selStart, int selEnd);
+        void onEditorScrollChanged();
+        void onEditorTouched();
         void onTextModified(String currentText);
         void onGutterTapped();
         boolean shouldInterceptEnter();
@@ -63,6 +66,7 @@ public final class CodeEditorView extends EditText {
     private int diagBarWidthPx;
     private boolean wordWrap = false;
     private boolean internalEdit = false;
+    private boolean handlingTextChange = false;
     private boolean autoIndentPending = false;
     private int indentInsertPos = -1;
     private String indentToInsert = "";
@@ -135,6 +139,9 @@ public final class CodeEditorView extends EditText {
         addTextChangedListener(new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+                if (!internalEdit) {
+                    handlingTextChange = true;
+                }
             }
 
             @Override
@@ -176,49 +183,57 @@ public final class CodeEditorView extends EditText {
             @Override
             public void afterTextChanged(Editable s) {
                 if (internalEdit) return;
-                if (interceptedEnterPos >= 0) {
-                    int pos = interceptedEnterPos;
-                    interceptedEnterPos = -1;
-                    if (pos < s.length() && s.charAt(pos) == '\n') {
-                        internalEdit = true;
-                        s.delete(pos, pos + 1);
-                        setSelection(Math.min(pos, s.length()));
-                        internalEdit = false;
+                try {
+                    if (interceptedEnterPos >= 0) {
+                        int pos = interceptedEnterPos;
+                        interceptedEnterPos = -1;
+                        if (pos < s.length() && s.charAt(pos) == '\n') {
+                            internalEdit = true;
+                            s.delete(pos, pos + 1);
+                            setSelection(Math.min(pos, s.length()));
+                            internalEdit = false;
+                        }
+                        if (editorListener != null) {
+                            editorListener.onEnterIntercepted();
+                        }
+                        return;
                     }
-                    if (editorListener != null) {
-                        editorListener.onEnterIntercepted();
+                    if (autoClosePos >= 0) {
+                        int pos = autoClosePos;
+                        String closing = autoClosePair;
+                        autoClosePos = -1;
+                        autoClosePair = "";
+                        if (pos <= s.length()) {
+                            internalEdit = true;
+                            s.insert(pos, closing);
+                            setSelection(pos);
+                            internalEdit = false;
+                        }
                     }
-                    return;
-                }
-                if (autoClosePos >= 0) {
-                    int pos = autoClosePos;
-                    String closing = autoClosePair;
-                    autoClosePos = -1;
-                    autoClosePair = "";
-                    if (pos <= s.length()) {
-                        internalEdit = true;
-                        s.insert(pos, closing);
-                        setSelection(pos);
-                        internalEdit = false;
+                    if (autoIndentPending) {
+                        autoIndentPending = false;
+                        if (indentInsertPos >= 0 && indentInsertPos <= s.length()) {
+                            internalEdit = true;
+                            s.insert(indentInsertPos, indentToInsert);
+                            setSelection(Math.min(indentInsertPos + autoIndentCursorOffset, s.length()));
+                            internalEdit = false;
+                        }
                     }
-                }
-                if (autoIndentPending) {
-                    autoIndentPending = false;
-                    if (indentInsertPos >= 0 && indentInsertPos <= s.length()) {
-                        internalEdit = true;
-                        s.insert(indentInsertPos, indentToInsert);
-                        setSelection(Math.min(indentInsertPos + autoIndentCursorOffset, s.length()));
-                        internalEdit = false;
+                    if (!lineDiagnostics.isEmpty()) {
+                        lineDiagnostics.clear();
                     }
+                    updateBracketMatch();
+                    scheduleHighlight();
+                    scheduleSnapshot();
+                    if (getSelectionStart() == getSelectionEnd()) {
+                        notifyTypingTextChanged();
+                    } else {
+                        notifyCursorMoved();
+                    }
+                    notifyTextModified();
+                } finally {
+                    handlingTextChange = false;
                 }
-                if (!lineDiagnostics.isEmpty()) {
-                    lineDiagnostics.clear();
-                }
-                updateBracketMatch();
-                scheduleHighlight();
-                scheduleSnapshot();
-                notifyCursorChanged();
-                notifyTextModified();
             }
         });
     }
@@ -229,14 +244,21 @@ public final class CodeEditorView extends EditText {
         if (!internalEdit) {
             updateBracketMatch();
             invalidate();
-            notifyCursorChanged();
+            if (!handlingTextChange) {
+                notifyCursorMoved();
+            }
         }
     }
 
-    private void notifyCursorChanged() {
+    private void notifyTypingTextChanged() {
         if (editorListener == null || getText() == null) return;
         int pos = Math.max(0, getSelectionStart());
-        editorListener.onCursorOrTextChanged(getText().toString(), pos);
+        editorListener.onTypingTextChanged(getText().toString(), pos);
+    }
+
+    private void notifyCursorMoved() {
+        if (editorListener == null) return;
+        editorListener.onCursorMoved(Math.max(0, getSelectionStart()), Math.max(0, getSelectionEnd()));
     }
 
     private void notifyTextModified() {
@@ -415,15 +437,43 @@ public final class CodeEditorView extends EditText {
         updateBracketMatch();
         applySyntaxHighlight();
         recordSnapshotNow();
-        notifyCursorChanged();
+        notifyCursorMoved();
         notifyTextModified();
         requestFocus();
+    }
+
+    @Override
+    protected void onScrollChanged(int horiz, int vert, int oldHoriz, int oldVert) {
+        super.onScrollChanged(horiz, vert, oldHoriz, oldVert);
+        if (editorListener != null) {
+            editorListener.onEditorScrollChanged();
+        }
+    }
+
+    public int getGutterWidthPx() {
+        return gutterWidthPx;
+    }
+
+    public boolean getOffsetBoundsInEditor(int offset, int[] outBounds) {
+        if (outBounds == null || outBounds.length < 3) return false;
+        Layout layout = getLayout();
+        Editable text = getText();
+        if (layout == null || text == null) return false;
+        int safeOffset = Math.max(0, Math.min(offset, text.length()));
+        int line = layout.getLineForOffset(safeOffset);
+        outBounds[0] = Math.round(layout.getPrimaryHorizontal(safeOffset)) + getTotalPaddingLeft() - getScrollX();
+        outBounds[1] = layout.getLineTop(line) + getTotalPaddingTop() - getScrollY();
+        outBounds[2] = layout.getLineBottom(line) + getTotalPaddingTop() - getScrollY();
+        return true;
     }
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
+            if (editorListener != null) {
+                editorListener.onEditorTouched();
+            }
             if (event.getX() < gutterWidthPx) {
                 potentialGutterTap = true;
                 touchDownX = event.getX();
@@ -505,7 +555,7 @@ public final class CodeEditorView extends EditText {
         lineDiagnostics.clear();
         updateBracketMatch();
         applySyntaxHighlight();
-        notifyCursorChanged();
+        notifyCursorMoved();
         notifyTextModified();
         requestFocus();
     }

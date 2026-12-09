@@ -30,6 +30,7 @@ public final class IdePresenter implements IdeContract.Presenter, CompilerRunner
 
     private final StringBuilder stderrLineBuffer = new StringBuilder();
     private final List<CompilerDiagnostic> runDiagnostics = new ArrayList<>();
+    private final List<String> openTabs = new ArrayList<>();
 
     public IdePresenter(
             IdeContract.View view,
@@ -53,6 +54,7 @@ public final class IdePresenter implements IdeContract.Presenter, CompilerRunner
         if (!workspace.exists(lastFile)) {
             workspace.save(new SourceFile(lastFile, CodeTemplate.INTERACTIVE.getCode()));
         }
+        initOpenTabs(lastFile);
         loadAndShowFile(lastFile);
 
         view.setTerminalStatus("SETUP...");
@@ -221,6 +223,29 @@ public final class IdePresenter implements IdeContract.Presenter, CompilerRunner
     }
 
     @Override
+    public void onCloseTab(String fileName) {
+        if (fileName == null || fileName.isEmpty()) return;
+        int idx = openTabs.indexOf(fileName);
+        if (idx < 0) return;
+        if (openTabs.size() <= 1) {
+            view.showToast("Minimal 1 tab harus tetap terbuka");
+            return;
+        }
+        boolean closingActive = activeFile != null && activeFile.getName().equals(fileName);
+        if (closingActive) {
+            persistActiveFile(false);
+        }
+        openTabs.remove(idx);
+        prefs.setOpenTabs(openTabs);
+        if (closingActive) {
+            int nextIdx = Math.min(idx, openTabs.size() - 1);
+            loadAndShowFile(openTabs.get(nextIdx));
+        } else {
+            refreshTabs();
+        }
+    }
+
+    @Override
     public void onRenameFile(String oldName, String rawNewName) {
         if (oldName == null || oldName.isEmpty()) return;
         persistActiveFile(false);
@@ -237,6 +262,15 @@ public final class IdePresenter implements IdeContract.Presenter, CompilerRunner
         if (!workspace.rename(oldName, newName)) {
             view.showToast("Gagal mengganti nama file");
             return;
+        }
+        int oldIdx = openTabs.indexOf(oldName);
+        if (oldIdx >= 0) {
+            if (openTabs.contains(newName)) {
+                openTabs.remove(oldIdx);
+            } else {
+                openTabs.set(oldIdx, newName);
+            }
+            prefs.setOpenTabs(openTabs);
         }
         view.showToast("Nama diubah: " + newName);
         if (activeFile != null && activeFile.getName().equals(oldName)) {
@@ -259,12 +293,24 @@ public final class IdePresenter implements IdeContract.Presenter, CompilerRunner
             persistActiveFile(false);
         }
         workspace.delete(fileName);
+        int removedIdx = openTabs.indexOf(fileName);
+        if (removedIdx >= 0) {
+            openTabs.remove(removedIdx);
+        }
         if (deletingActive) {
-            List<String> remaining = workspace.listFileNames();
-            if (!remaining.isEmpty()) {
-                loadAndShowFile(remaining.get(0));
+            if (!openTabs.isEmpty()) {
+                int nextIdx = removedIdx >= 0 ? Math.min(removedIdx, openTabs.size() - 1) : 0;
+                prefs.setOpenTabs(openTabs);
+                loadAndShowFile(openTabs.get(nextIdx));
+            } else {
+                List<String> remaining = workspace.listFileNames();
+                if (!remaining.isEmpty()) {
+                    prefs.setOpenTabs(openTabs);
+                    loadAndShowFile(remaining.get(0));
+                }
             }
         } else {
+            prefs.setOpenTabs(openTabs);
             refreshTabs();
         }
     }
@@ -402,7 +448,28 @@ public final class IdePresenter implements IdeContract.Presenter, CompilerRunner
         return String.format(java.util.Locale.US, "%.2f s", durationMs / 1000.0);
     }
 
+    private void initOpenTabs(String lastFile) {
+        openTabs.clear();
+        List<String> saved = prefs.getOpenTabs();
+        List<String> source = (saved == null) ? workspace.listFileNames() : saved;
+        if (source != null) {
+            for (String name : source) {
+                if (name != null && !name.isEmpty() && workspace.exists(name) && !openTabs.contains(name)) {
+                    openTabs.add(name);
+                }
+            }
+        }
+        if (!openTabs.contains(lastFile)) {
+            openTabs.add(lastFile);
+        }
+        prefs.setOpenTabs(openTabs);
+    }
+
     private void loadAndShowFile(String fileName) {
+        if (!openTabs.contains(fileName)) {
+            openTabs.add(fileName);
+            prefs.setOpenTabs(openTabs);
+        }
         activeFile = workspace.load(fileName);
         savedContent = activeFile.getContent();
         isDirty = false;
@@ -413,7 +480,7 @@ public final class IdePresenter implements IdeContract.Presenter, CompilerRunner
 
     private void refreshTabs() {
         String activeName = activeFile != null ? activeFile.getName() : "";
-        view.updateWorkspaceTabs(workspace.listFileNames(), activeName, isDirty);
+        view.updateWorkspaceTabs(new ArrayList<>(openTabs), activeName, isDirty);
     }
 
     private void persistActiveFile(boolean notify) {

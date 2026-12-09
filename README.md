@@ -2,17 +2,17 @@
 
 Minimalist native Android C IDE powered by **TinyCC (`tcc -run`)** — built directly on Android (Termux) with zero Gradle overhead, 100% offline compilation, and an interactive terminal for `printf` / `scanf`.
 
-- **Version**: `v0.0.4` ([Changelog](CHANGELOG.md))
+- **Version**: `v0.0.5` ([Changelog](CHANGELOG.md))
 - **Package**: `com.icl.codelabs_c`
 - **Target ABI**: `arm64-v8a` (Android 7.0+ / API 24–34)
 - **APK Size**: ~2.4 MB (includes TinyCC binary + standard C headers)
 
 <p align="left">
   <a href="https://github.com/ogibinedi/icl-codelabs-c/raw/main/codelabs-c-android/CodelabsC-arm64.apk">
-    <img src="https://img.shields.io/badge/Download_APK-v0.0.4-008800?style=for-the-badge&logo=android&logoColor=white" alt="Download APK v0.0.4" />
+    <img src="https://img.shields.io/badge/Download_APK-v0.0.5-008800?style=for-the-badge&logo=android&logoColor=white" alt="Download APK v0.0.5" />
   </a>
   <a href="CHANGELOG.md">
-    <img src="https://img.shields.io/badge/Changelog-v0.0.4-555555?style=for-the-badge&logo=github&logoColor=white" alt="Changelog" />
+    <img src="https://img.shields.io/badge/Changelog-v0.0.5-555555?style=for-the-badge&logo=github&logoColor=white" alt="Changelog" />
   </a>
   <a href="#c-learning-resources">
     <img src="https://img.shields.io/badge/Learn_C-Official_Docs_%26_Tutorials-0000AA?style=for-the-badge&logo=c&logoColor=white" alt="Learn C Programming" />
@@ -41,12 +41,13 @@ Minimalist native Android C IDE powered by **TinyCC (`tcc -run`)** — built dir
   - **Undo / Redo** (`↶` / `↷`) with cursor restoration
   - **Adjustable Font Size** (11sp – 20sp, saved across sessions, scales editor, gutter & terminal)
 - **Offline C Auto-Suggestion**:
+  - VS Code-style floating inline autocomplete popup anchored near the cursor while typing, with syntax-colored kind badges and matched-prefix highlights
   - Suggests `#include <...>`, local workspace `"header.h"` headers, C keywords, types, standard library functions (`printf()`, `scanf()`, `malloc()`, `sqrt()`, etc.), and identifiers from the current file
-  - Select suggestions with `↑` / `↓` and press **Enter** (or `↵`) to accept
+  - Select suggestions with `↑` / `↓` and press **Enter** (or tap a suggestion row) to accept
 - **Quick Navigation & Symbol Bar**: One-tap `↶`, `↷`, `←`, `→`, `↑`, `↓`, `HOME`, `END`, `ALL`, `DEL`, `//`, `FMT`, `TAB`, `{ }`, `( )`, `;`, `#`, `"`, `'`, `< >`, `&`, `*`, `=`, `/`, `%`, `\n`
 - **Bundled TinyCC (`tcc -run`)**: Instant in-memory C compile & execute with bundled standard C headers, `-lm` math library, local workspace `-I` header resolution, optional compiler warnings toggle, and configurable CLI `argc`/`argv` arguments (long-press `▶ RUN`)
 - **Interactive Terminal**: Real-time `stdout`/`stderr` streaming, unbuffered I/O for `scanf`/`fgets`, execution duration timing, tap-to-jump on error/warning lines + diagnostic navigation bar, `STOP` button to kill running programs, and expandable/collapsible panel
-- **Workspace, Tabs, Export/Import & Offline Learning**: Tab bar with unsaved `*` indicator, create/rename/open/delete `.c` and `.h` files, **Export / Import** via Android Storage Access Framework, 9 built-in starter templates, and **Offline C Cheatsheet** (Format I/O, Tipe Data, Operator, Stdlib C, Tabel ASCII)
+- **Workspace, Tabs, Export/Import & Offline Learning**: Closable file tabs (`✕`) with persisted open-tab state and unsaved `*` indicator, create/rename/open/delete `.c` and `.h` files, **Export / Import** via Android Storage Access Framework, 9 built-in starter templates, and **Offline C Cheatsheet** (Format I/O, Tipe Data, Operator, Stdlib C, Tabel ASCII)
 - **About & In-App Self-Update**: Automatic update notifications on startup, changelog preview, and direct in-app APK download & installation from GitHub
 
 ## Architecture

@@ -2,6 +2,18 @@
 
 All notable changes to **Codelabs C** are documented in this file.
 
+## [v0.0.5] - 2026-12-09
+
+### Added
+- **Closable File Tabs**:
+  - Added a per-tab `✕` close button (`FileTabBarView`) and **"Tutup Tab"** long-press action (`MainActivity`) so opened `.c` / `.h` tabs can be closed without deleting files from the workspace.
+  - Added persisted open tab tracking (`PreferencesRepository`, `SharedPrefsRepository`, `IdePresenter`) that auto-saves active unsaved edits when closing a tab, enforces keeping at least 1 tab open, and keeps `#include "*.h"` autocomplete aware of all workspace headers.
+
+### Changed
+- **VS Code-Style Inline Autocomplete Popup**:
+  - Replaced the bottom horizontal `SuggestionBarView` with a floating `SuggestionPopupView` anchored directly to the typing cursor inside the editor (`MainActivity`, `CodeEditorView`, `ThemePalette`).
+  - Added syntax-colored kind badges (`fn`, `kw`, `ty`, `pp`, `hdr`, `var`), matched-prefix highlighting, smart above/below and horizontal viewport clamping, and typing-only activation (automatically dismissing on cursor movement, outside editor touches, or Back press).
+
 ## [v0.0.4] - 2026-12-08
 
 ### Added
