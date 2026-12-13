@@ -14,4 +14,5 @@ public interface WorkspaceRepository {
     boolean delete(String fileName);
     String sanitizeName(String rawName);
     File resolvePhysicalFile(String fileName);
+    File writeScratch(String fileName, String content);
 }

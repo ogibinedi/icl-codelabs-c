@@ -2,6 +2,21 @@
 
 All notable changes to **Codelabs C** are documented in this file.
 
+## [v0.0.10] - 2026-12-13
+
+### Added
+- **Debugger Sederhana (Breakpoint + Lanjut/Stop)**: Tekan lama gutter editor untuk memasang/menghapus breakpoint (titik merah), lalu pilih **File > Debug: Jalankan (Breakpoint)...**. Karena TinyCC tidak menyediakan debug info seperti `gdb`, `DebugInstrumenter` menyisipkan `fprintf` + `fflush` + `getchar()` pada baris breakpoint di file scratch tersembunyi. Prefix ditulis pada baris yang sama dan file asli ditandai dengan `#line`, sehingga nomor baris source dan pesan error tetap akurat.
+- **Debug Bar**: Bar khusus di atas terminal menampilkan baris yang sedang berhenti, tombol **Lanjut ▶** untuk meneruskan eksekusi, dan **Stop** untuk menghentikan sesi. Editor otomatis menyorot dan menggulir ke baris breakpoint tanpa memindahkan kursor atau membuka keyboard.
+- **Debug: Hapus Semua Breakpoint** di menu File untuk membersihkan titik merah pada file aktif.
+
+### Changed
+- `WorkspaceRepository`/`FileWorkspaceRepository` mendapat `writeScratch()` untuk file debug sementara, dan file berawalan titik (`.`) tidak lagi muncul di daftar file/tab/autocomplete.
+- Breakpoint mengikuti file saat di-rename, dibersihkan saat file dihapus/di-import/di-format ulang dengan template, dan sesi debug otomatis berhenti ketika berpindah file.
+
+### Catatan
+- Breakpoint hanya dipasang di baris pernyataan yang diakhiri `;`, di dalam badan fungsi, dan bukan `else`/`case`/`}`, supaya instrumentasi tidak merusak sintaks.
+- Posisi breakpoint disimpan selama aplikasi berjalan (belum persisten setelah restart).
+
 ## [v0.0.9] - 2026-12-13
 
 ### Added

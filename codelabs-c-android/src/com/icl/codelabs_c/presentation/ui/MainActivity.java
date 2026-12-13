@@ -46,6 +46,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 public final class MainActivity extends Activity implements IdeContract.View {
 
@@ -84,6 +85,11 @@ public final class MainActivity extends Activity implements IdeContract.View {
     private TextView challengeCheckBtn;
     private TextView challengeExitBtn;
     private AlertDialog challengeProgressDialog;
+
+    private LinearLayout debugBar;
+    private TextView debugTitleView;
+    private TextView debugContinueBtn;
+    private TextView debugStopBtn;
 
     private FileTabBarView fileTabBar;
     private FindReplaceBarView findReplaceBar;
@@ -261,6 +267,11 @@ public final class MainActivity extends Activity implements IdeContract.View {
             }
 
             @Override
+            public void onGutterLongPressed(int line) {
+                presenter.onToggleBreakpoint(line);
+            }
+
+            @Override
             public boolean shouldInterceptEnter() {
                 return suggestionPopup.hasSuggestions();
             }
@@ -350,6 +361,9 @@ public final class MainActivity extends Activity implements IdeContract.View {
             }
         });
         rootLayout.addView(symbolBar, UiFactory.matchWrap());
+
+        debugBar = buildDebugBar();
+        rootLayout.addView(debugBar, UiFactory.matchWrap());
 
         terminalPanel = new TerminalPanelView(this, new TerminalPanelView.Listener() {
             @Override
@@ -579,6 +593,36 @@ public final class MainActivity extends Activity implements IdeContract.View {
         return bar;
     }
 
+    private LinearLayout buildDebugBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(
+                UiFactory.dp(this, 8), UiFactory.dp(this, 5),
+                UiFactory.dp(this, 8), UiFactory.dp(this, 5));
+        bar.setVisibility(View.GONE);
+
+        debugTitleView = new TextView(this);
+        debugTitleView.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        debugTitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        debugTitleView.setText("● DEBUG — berhenti di breakpoint");
+        debugTitleView.setSingleLine(true);
+        debugTitleView.setEllipsize(TextUtils.TruncateAt.END);
+        bar.addView(debugTitleView, UiFactory.weightedHorizontal(1.0f));
+
+        debugContinueBtn = UiFactory.createMonoButton(this, "Lanjut ▶", 12f, 8, 4);
+        debugContinueBtn.setContentDescription("Lanjutkan program dari breakpoint");
+        debugContinueBtn.setOnClickListener(v -> presenter.onDebugContinue());
+        bar.addView(debugContinueBtn, UiFactory.wrapWithRightMargin(this, 6));
+
+        debugStopBtn = UiFactory.createMonoButton(this, "Stop", 12f, 8, 4);
+        debugStopBtn.setContentDescription("Hentikan sesi debug");
+        debugStopBtn.setOnClickListener(v -> presenter.onDebugStop());
+        bar.addView(debugStopBtn);
+
+        return bar;
+    }
+
     private void applyTerminalSize() {
         LinearLayout.LayoutParams editorLp = (LinearLayout.LayoutParams) editorContainer.getLayoutParams();
         LinearLayout.LayoutParams termLp = (LinearLayout.LayoutParams) terminalPanel.getLayoutParams();
@@ -642,6 +686,13 @@ public final class MainActivity extends Activity implements IdeContract.View {
         challengeCheckBtn.setTextColor(p.runBtnText);
         challengeExitBtn.setBackgroundColor(p.symbolBtnBg);
         challengeExitBtn.setTextColor(p.symbolBtnText);
+
+        debugBar.setBackgroundColor(p.termHeaderBg);
+        debugTitleView.setTextColor(p.termStderr);
+        debugContinueBtn.setBackgroundColor(p.runBtnBg);
+        debugContinueBtn.setTextColor(p.runBtnText);
+        debugStopBtn.setBackgroundColor(p.stopBtnBg);
+        debugStopBtn.setTextColor(p.stopBtnText);
 
         fileTabBar.applyTheme(p);
         findReplaceBar.applyTheme(p);
@@ -750,6 +801,33 @@ public final class MainActivity extends Activity implements IdeContract.View {
     @Override
     public void jumpEditorToLine(int line) {
         editorView.jumpToLine(line);
+    }
+
+    @Override
+    public void showDebugLine(int line) {
+        editorView.showDebugLine(line);
+        debugTitleView.setText("● DEBUG — berhenti di baris " + line);
+    }
+
+    @Override
+    public void clearDebugLine() {
+        editorView.clearDebugLine();
+    }
+
+    @Override
+    public void setBreakpoints(Set<Integer> lines) {
+        editorView.setBreakpoints(lines);
+    }
+
+    @Override
+    public void showDebugBar() {
+        debugTitleView.setText("● DEBUG — menunggu breakpoint...");
+        debugBar.setVisibility(View.VISIBLE);
+    }
+
+    @Override
+    public void hideDebugBar() {
+        debugBar.setVisibility(View.GONE);
     }
 
     @Override
@@ -923,6 +1001,8 @@ public final class MainActivity extends Activity implements IdeContract.View {
                 new IconMenuAdapter.MenuItem(R.drawable.ic_menu_search, "Cari & Ganti...", accentTint),
                 new IconMenuAdapter.MenuItem(R.drawable.ic_menu_goto_line, "Lompat ke Baris...", accentTint),
                 new IconMenuAdapter.MenuItem(R.drawable.ic_menu_outline, "Outline Fungsi...", accentTint),
+                new IconMenuAdapter.MenuItem(R.drawable.ic_menu_debug, "Debug: Jalankan (Breakpoint)...", accentTint),
+                new IconMenuAdapter.MenuItem(R.drawable.ic_menu_debug, "Debug: Hapus Semua Breakpoint", dangerTint),
                 new IconMenuAdapter.MenuItem(R.drawable.ic_menu_format, "Rapikan Kode (Format)", accentTint),
                 new IconMenuAdapter.MenuItem(R.drawable.ic_menu_template, "Template Kode C...", accentTint),
                 new IconMenuAdapter.MenuItem(R.drawable.ic_menu_book, "Referensi Cepat C (Cheatsheet)", accentTint),
@@ -967,31 +1047,37 @@ public final class MainActivity extends Activity implements IdeContract.View {
                             showOutlineDialog();
                             break;
                         case 10:
+                            presenter.onDebugRun();
+                            break;
+                        case 11:
+                            presenter.onClearBreakpoints();
+                            break;
+                        case 12:
                             if (editorView.formatCode()) {
                                 showToast("Kode dirapikan");
                             } else {
                                 showToast("Kode sudah rapi");
                             }
                             break;
-                        case 11:
+                        case 13:
                             showTemplatesDialog();
                             break;
-                        case 12:
+                        case 14:
                             CCheatsheetDialog.show(this, activePalette, snippet -> {
                                 editorView.insertSymbol(snippet);
                                 showToast("Contoh disisipkan");
                             });
                             break;
-                        case 13:
+                        case 15:
                             showChallengesDialog();
                             break;
-                        case 14:
+                        case 16:
                             showRunArgsDialog();
                             break;
-                        case 15:
+                        case 17:
                             showEditorSettingsDialog();
                             break;
-                        case 16:
+                        case 18:
                             openAboutScreen();
                             break;
                     }

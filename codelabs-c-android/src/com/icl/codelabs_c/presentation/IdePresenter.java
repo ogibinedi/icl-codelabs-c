@@ -9,6 +9,7 @@ import com.icl.codelabs_c.domain.model.SourceFile;
 import com.icl.codelabs_c.domain.port.CompilerRunner;
 import com.icl.codelabs_c.domain.port.PreferencesRepository;
 import com.icl.codelabs_c.domain.port.WorkspaceRepository;
+import com.icl.codelabs_c.domain.util.DebugInstrumenter;
 import com.icl.codelabs_c.domain.util.SimpleLinter;
 import com.icl.codelabs_c.domain.util.StdinDetector;
 import com.icl.codelabs_c.domain.util.TccDiagnosticParser;
@@ -17,9 +18,16 @@ import com.icl.codelabs_c.domain.util.TccErrorHints;
 import com.icl.codelabs_c.presentation.IdeContract.OutputType;
 import com.icl.codelabs_c.presentation.theme.ThemePalette;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public final class IdePresenter implements IdeContract.Presenter, CompilerRunner.Listener {
 
@@ -38,6 +46,12 @@ public final class IdePresenter implements IdeContract.Presenter, CompilerRunner
     private final StringBuilder stderrLineBuffer = new StringBuilder();
     private final List<CompilerDiagnostic> runDiagnostics = new ArrayList<>();
     private final List<String> openTabs = new ArrayList<>();
+    private final Map<String, Set<Integer>> breakpointsByFile = new HashMap<>();
+
+    private static final Pattern DEBUG_BREAK_LINE = Pattern.compile("\\[DBG\\] baris (\\d+)");
+
+    private boolean debugSession = false;
+    private File debugScratchFile;
 
     public IdePresenter(
             IdeContract.View view,
@@ -78,6 +92,11 @@ public final class IdePresenter implements IdeContract.Presenter, CompilerRunner
     @Override
     public void stop() {
         compiler.stop();
+        if (debugScratchFile != null) {
+            debugScratchFile.delete();
+            debugScratchFile = null;
+        }
+        debugSession = false;
     }
 
     @Override
@@ -214,6 +233,9 @@ public final class IdePresenter implements IdeContract.Presenter, CompilerRunner
     @Override
     public void onStopClicked() {
         compiler.stop();
+        if (debugSession) {
+            finishDebugSession();
+        }
         view.setRunningState(false);
         view.setTerminalStatus("STOPPED");
         view.appendTerminal("\n[Dihentikan oleh pengguna]\n", OutputType.STDERR);
@@ -300,6 +322,10 @@ public final class IdePresenter implements IdeContract.Presenter, CompilerRunner
             }
             prefs.setOpenTabs(openTabs);
         }
+        Set<Integer> movedBreakpoints = breakpointsByFile.remove(oldName);
+        if (movedBreakpoints != null) {
+            breakpointsByFile.put(newName, movedBreakpoints);
+        }
         view.showToast("Nama diubah: " + newName);
         if (activeFile != null && activeFile.getName().equals(oldName)) {
             loadAndShowFile(newName);
@@ -321,6 +347,7 @@ public final class IdePresenter implements IdeContract.Presenter, CompilerRunner
             persistActiveFile(false);
         }
         workspace.delete(fileName);
+        breakpointsByFile.remove(fileName);
         int removedIdx = openTabs.indexOf(fileName);
         if (removedIdx >= 0) {
             openTabs.remove(removedIdx);
@@ -352,6 +379,7 @@ public final class IdePresenter implements IdeContract.Presenter, CompilerRunner
         }
         SourceFile toSave = new SourceFile(name, importedFile.getContent());
         workspace.save(toSave);
+        breakpointsByFile.remove(name);
         loadAndShowFile(name);
         view.showToast("Berhasil import: " + name);
     }
@@ -359,12 +387,120 @@ public final class IdePresenter implements IdeContract.Presenter, CompilerRunner
     @Override
     public void onApplyTemplate(CodeTemplate template) {
         view.setEditorContent(template.getCode());
+        if (activeFile != null) {
+            breakpointsByFile.remove(activeFile.getName());
+            view.setBreakpoints(Collections.emptySet());
+        }
     }
 
     @Override
     public void onDeleteCurrentFile() {
         if (activeFile == null) return;
         onDeleteFile(activeFile.getName());
+    }
+
+    @Override
+    public void onToggleBreakpoint(int line) {
+        if (activeFile == null) return;
+        if (activeFile.getName().endsWith(".h")) {
+            view.showToast("Breakpoint hanya untuk file .c");
+            return;
+        }
+        if (!DebugInstrumenter.isSafeBreakpointLine(view.readEditorContent(), line)) {
+            view.showToast("Breakpoint hanya di baris pernyataan yang diakhiri ';'");
+            return;
+        }
+        Set<Integer> lines = breakpointsByFile.computeIfAbsent(
+                activeFile.getName(), key -> new TreeSet<>());
+        if (!lines.remove(line)) {
+            lines.add(line);
+        }
+        view.setBreakpoints(lines);
+        view.showToast(lines.contains(line)
+                ? "Breakpoint dipasang di baris " + line
+                : "Breakpoint baris " + line + " dihapus");
+    }
+
+    @Override
+    public void onClearBreakpoints() {
+        if (activeFile == null) return;
+        Set<Integer> removed = breakpointsByFile.remove(activeFile.getName());
+        view.setBreakpoints(Collections.emptySet());
+        view.showToast(removed == null || removed.isEmpty()
+                ? "Tidak ada breakpoint di file ini"
+                : "Semua breakpoint dihapus");
+    }
+
+    @Override
+    public void onDebugRun() {
+        if (!compilerReady) {
+            view.showToast("TinyCC masih disiapkan, tunggu sebentar...");
+            return;
+        }
+        if (activeFile == null) return;
+        if (activeFile.getName().endsWith(".h")) {
+            view.showToast("File .h adalah header. Buka file .c untuk debug.");
+            return;
+        }
+        if (compiler.isRunning()) {
+            view.showToast("Hentikan program yang sedang berjalan dulu");
+            return;
+        }
+        Set<Integer> lines = breakpointsByFile.get(activeFile.getName());
+        if (lines == null || lines.isEmpty()) {
+            view.showToast("Tekan lama gutter untuk memasang breakpoint dulu");
+            return;
+        }
+
+        persistActiveFile(false);
+        String instrumented = DebugInstrumenter.instrument(
+                activeFile.getName(), activeFile.getContent(), lines);
+        debugScratchFile = workspace.writeScratch(".codelabs_debug.c", instrumented);
+        if (debugScratchFile == null) {
+            view.showToast("Gagal menyiapkan file debug");
+            return;
+        }
+
+        debugSession = true;
+        view.ensureTerminalVisible();
+        view.clearTerminal();
+        view.showDebugBar();
+        view.setTerminalInputEnabled(true);
+        view.setTerminalStatus("DEBUG");
+        view.appendTerminal("$ tcc -run " + activeFile.getName()
+                + "  [debug: " + lines.size() + " breakpoint]\n", OutputType.SYSTEM);
+        view.appendTerminal("[Debug] Program akan berhenti di breakpoint. "
+                + "Tekan Lanjut untuk melanjutkan.\n", OutputType.SYSTEM);
+
+        stderrLineBuffer.setLength(0);
+        runDiagnostics.clear();
+        view.updateDiagnostics(Collections.emptyList());
+        compiler.run(debugScratchFile,
+                new CompilerOptions(prefs.isWarningsEnabled(), Collections.emptyList()), this);
+    }
+
+    @Override
+    public void onDebugContinue() {
+        if (!debugSession) {
+            view.showToast("Tidak ada sesi debug aktif");
+            return;
+        }
+        if (!compiler.isRunning()) {
+            view.showToast("Program sudah selesai");
+            return;
+        }
+        view.appendTerminal("▶ Lanjut\n", OutputType.INPUT_ECHO);
+        compiler.sendInput("");
+    }
+
+    @Override
+    public void onDebugStop() {
+        if (!debugSession) return;
+        compiler.stop();
+        finishDebugSession();
+        view.setRunningState(false);
+        view.setTerminalStatus("DEBUG STOPPED");
+        view.appendTerminal("\n[Debug dihentikan]\n", OutputType.STDERR);
     }
 
     @Override
@@ -526,12 +662,24 @@ public final class IdePresenter implements IdeContract.Presenter, CompilerRunner
         view.appendTerminal(text, isError ? OutputType.STDERR : OutputType.STDOUT);
         if (isError && text != null) {
             processStderrForDiagnostics(text);
+            if (debugSession) {
+                Matcher matcher = DEBUG_BREAK_LINE.matcher(text);
+                if (matcher.find()) {
+                    try {
+                        view.showDebugLine(Integer.parseInt(matcher.group(1)));
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+            }
         }
     }
 
     @Override
     public void onExecutionFinished(int exitCode, long durationMs) {
         flushStderrDiagnostics();
+        if (debugSession) {
+            finishDebugSession();
+        }
         view.setRunningState(false);
         String durationText = formatDuration(durationMs);
         view.setTerminalStatus("EXIT " + exitCode + " • " + durationText);
@@ -611,6 +759,10 @@ public final class IdePresenter implements IdeContract.Presenter, CompilerRunner
     }
 
     private void loadAndShowFile(String fileName) {
+        if (debugSession) {
+            compiler.stop();
+            finishDebugSession();
+        }
         if (!openTabs.contains(fileName)) {
             openTabs.add(fileName);
             prefs.setOpenTabs(openTabs);
@@ -621,6 +773,7 @@ public final class IdePresenter implements IdeContract.Presenter, CompilerRunner
         prefs.setLastOpenedFile(fileName);
         view.displaySourceFile(activeFile);
         view.setTerminalInputEnabled(StdinDetector.usesStdin(savedContent));
+        view.setBreakpoints(breakpointsFor(fileName));
         if (activeChallenge != null && !activeChallenge.getFileName().equals(fileName)) {
             activeChallenge = null;
             prefs.setActiveChallengeId("");
@@ -632,6 +785,24 @@ public final class IdePresenter implements IdeContract.Presenter, CompilerRunner
     private void refreshTabs() {
         String activeName = activeFile != null ? activeFile.getName() : "";
         view.updateWorkspaceTabs(new ArrayList<>(openTabs), activeName, isDirty);
+    }
+
+    private void finishDebugSession() {
+        debugSession = false;
+        if (debugScratchFile != null) {
+            debugScratchFile.delete();
+            debugScratchFile = null;
+        }
+        view.hideDebugBar();
+        view.clearDebugLine();
+        if (activeFile != null) {
+            view.setTerminalInputEnabled(StdinDetector.usesStdin(view.readEditorContent()));
+        }
+    }
+
+    private Set<Integer> breakpointsFor(String fileName) {
+        Set<Integer> lines = breakpointsByFile.get(fileName);
+        return lines == null ? Collections.emptySet() : new TreeSet<>(lines);
     }
 
     private void restoreActiveChallenge() {

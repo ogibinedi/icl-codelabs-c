@@ -26,8 +26,10 @@ import com.icl.codelabs_c.presentation.theme.ThemePalette;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public final class CodeEditorView extends EditText {
 
@@ -38,6 +40,7 @@ public final class CodeEditorView extends EditText {
         void onEditorTouched();
         void onTextModified(String currentText);
         void onGutterTapped();
+        void onGutterLongPressed(int line);
         boolean shouldInterceptEnter();
         void onEnterIntercepted();
     }
@@ -54,6 +57,8 @@ public final class CodeEditorView extends EditText {
     private final Paint diagStripPaint = new Paint();
     private final Paint searchMatchPaint = new Paint();
     private final Paint searchActivePaint = new Paint();
+    private final Paint breakpointPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint debugLinePaint = new Paint();
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable highlightRunnable = this::applySyntaxHighlight;
@@ -78,10 +83,13 @@ public final class CodeEditorView extends EditText {
     private int matchBracketA = -1;
     private int matchBracketB = -1;
     private final Map<Integer, CompilerDiagnostic.Severity> lineDiagnostics = new HashMap<>();
+    private final Set<Integer> breakpoints = new HashSet<>();
+    private int debugLine = -1;
     private final List<int[]> searchMatches = new ArrayList<>();
     private int activeSearchMatch = -1;
 
     private boolean potentialGutterTap = false;
+    private boolean gutterGesture = false;
     private float touchDownX;
     private float touchDownY;
     private long touchDownTime;
@@ -317,6 +325,61 @@ public final class CodeEditorView extends EditText {
         }
     }
 
+    public void setBreakpoints(Set<Integer> lines) {
+        breakpoints.clear();
+        if (lines != null) {
+            breakpoints.addAll(lines);
+        }
+        invalidate();
+    }
+
+    public Set<Integer> getBreakpoints() {
+        return new HashSet<>(breakpoints);
+    }
+
+    public void showDebugLine(int oneBasedLine) {
+        if (oneBasedLine < 1) {
+            clearDebugLine();
+            return;
+        }
+        debugLine = oneBasedLine;
+        invalidate();
+        final int offset = offsetForLine(oneBasedLine);
+        post(() -> {
+            Layout layout = getLayout();
+            Editable text = getText();
+            if (layout != null && text != null) {
+                int visual = layout.getLineForOffset(Math.min(offset, text.length()));
+                int targetY = Math.max(0, layout.getLineTop(visual) - getHeight() / 3);
+                scrollTo(getScrollX(), targetY);
+            }
+            scrollParentToOffset(offset);
+        });
+    }
+
+    public void clearDebugLine() {
+        if (debugLine != -1) {
+            debugLine = -1;
+            invalidate();
+        }
+    }
+
+    private int offsetForLine(int oneBasedLine) {
+        Editable text = getText();
+        if (text == null) return 0;
+        int targetLine = Math.max(1, oneBasedLine);
+        int currentLine = 1;
+        int offset = 0;
+        int len = text.length();
+        while (currentLine < targetLine && offset < len) {
+            if (text.charAt(offset) == '\n') {
+                currentLine++;
+            }
+            offset++;
+        }
+        return offset;
+    }
+
     public void setSearchMatches(List<int[]> matches, int activeIndex) {
         searchMatches.clear();
         if (matches != null) {
@@ -475,28 +538,54 @@ public final class CodeEditorView extends EditText {
                 editorListener.onEditorTouched();
             }
             if (event.getX() < gutterWidthPx) {
+                gutterGesture = true;
                 potentialGutterTap = true;
                 touchDownX = event.getX();
                 touchDownY = event.getY();
                 touchDownTime = System.currentTimeMillis();
-            } else {
-                potentialGutterTap = false;
+                // Jangan teruskan ke EditText supaya long-press gutter tidak
+                // memicu seleksi teks di belakangnya.
+                return true;
             }
-        } else if (action == MotionEvent.ACTION_MOVE && potentialGutterTap) {
+            gutterGesture = false;
+            potentialGutterTap = false;
+        } else if (action == MotionEvent.ACTION_MOVE && gutterGesture) {
             if (Math.abs(event.getX() - touchDownX) > touchSlop
                     || Math.abs(event.getY() - touchDownY) > touchSlop) {
                 potentialGutterTap = false;
             }
-        } else if (action == MotionEvent.ACTION_UP && potentialGutterTap) {
-            potentialGutterTap = false;
-            if (System.currentTimeMillis() - touchDownTime < 350L && editorListener != null) {
-                editorListener.onGutterTapped();
-                return true;
+            return true;
+        } else if (action == MotionEvent.ACTION_UP && gutterGesture) {
+            gutterGesture = false;
+            if (potentialGutterTap) {
+                potentialGutterTap = false;
+                long pressMs = System.currentTimeMillis() - touchDownTime;
+                if (editorListener != null) {
+                    if (pressMs < 350L) {
+                        editorListener.onGutterTapped();
+                    } else {
+                        editorListener.onGutterLongPressed(logicalLineAtY(touchDownY));
+                    }
+                }
             }
+            return true;
         } else if (action == MotionEvent.ACTION_CANCEL) {
+            boolean wasGutter = gutterGesture;
+            gutterGesture = false;
             potentialGutterTap = false;
+            if (wasGutter) return true;
         }
         return super.onTouchEvent(event);
+    }
+
+    private int logicalLineAtY(float y) {
+        Layout layout = getLayout();
+        CharSequence text = getText();
+        if (layout == null || text == null || layout.getLineCount() == 0) return 1;
+        int line = layout.getLineForVertical(
+                Math.max(0, (int) (y - getTotalPaddingTop() + getScrollY())));
+        int offset = layout.getLineStart(line);
+        return countNewlinesBefore(text, offset) + 1;
     }
 
     public void setEditorFontSize(float sp) {
@@ -587,6 +676,8 @@ public final class CodeEditorView extends EditText {
         warningLinePaint.setColor(p.warningLineBg);
         searchMatchPaint.setColor(p.searchMatchBg);
         searchActivePaint.setColor(p.searchActiveMatchBg);
+        breakpointPaint.setColor(p.termStderr);
+        debugLinePaint.setColor(p.warningLineBg);
         applySyntaxHighlight();
         invalidate();
     }
@@ -849,6 +940,9 @@ public final class CodeEditorView extends EditText {
                                 ? errorLinePaint : warningLinePaint;
                         canvas.drawRect(codeLeft, lineTop, codeRight, lineBottom, diagPaint);
                     }
+                    if (debugLine > 0 && logicalLine == debugLine - 1) {
+                        canvas.drawRect(codeLeft, lineTop, codeRight, lineBottom, debugLinePaint);
+                    }
                 }
 
                 int lineEnd = layout.getLineEnd(i);
@@ -944,6 +1038,11 @@ public final class CodeEditorView extends EditText {
                             numPaint = gutterTextPaint;
                         }
                         canvas.drawText(String.valueOf(logicalLine + 1), rightX, getLineBounds(i, null), numPaint);
+                        if (breakpoints.contains(logicalLine + 1)) {
+                            float cx = scrollX + UiFactory.dp(getContext(), 8);
+                            float cy = (lineTop + lineBottom) / 2f;
+                            canvas.drawCircle(cx, cy, UiFactory.dp(getContext(), 4), breakpointPaint);
+                        }
                     }
                 }
 

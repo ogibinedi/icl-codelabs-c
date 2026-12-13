@@ -2,17 +2,17 @@
 
 Minimalist native Android C IDE powered by **TinyCC (`tcc -run`)** — built directly on Android (Termux) with zero Gradle overhead, 100% offline compilation, and an interactive terminal for `printf` / `scanf`.
 
-- **Version**: `v0.0.9` ([Changelog](CHANGELOG.md))
+- **Version**: `v0.0.10` ([Changelog](CHANGELOG.md))
 - **Package**: `com.icl.codelabs_c`
 - **Target ABI**: `arm64-v8a` (Android 7.0+ / API 24–34)
 - **APK Size**: ~2.5 MB (includes TinyCC binary + standard C headers)
 
 <p align="left">
   <a href="https://github.com/ogibinedi/icl-codelabs-c/raw/main/codelabs-c-android/CodelabsC-arm64.apk">
-    <img src="https://img.shields.io/badge/Download_APK-v0.0.9-008800?style=for-the-badge&logo=android&logoColor=white" alt="Download APK v0.0.9" />
+    <img src="https://img.shields.io/badge/Download_APK-v0.0.10-008800?style=for-the-badge&logo=android&logoColor=white" alt="Download APK v0.0.10" />
   </a>
   <a href="CHANGELOG.md">
-    <img src="https://img.shields.io/badge/Changelog-v0.0.9-555555?style=for-the-badge&logo=github&logoColor=white" alt="Changelog" />
+    <img src="https://img.shields.io/badge/Changelog-v0.0.10-555555?style=for-the-badge&logo=github&logoColor=white" alt="Changelog" />
   </a>
   <a href="codelabs_bahasa_c.pdf">
     <img src="https://img.shields.io/badge/Ebook_PDF-Belajar_Bahasa_C-AA0000?style=for-the-badge&logo=adobeacrobatreader&logoColor=white" alt="Download Codelabs C Ebook (PDF)" />
@@ -52,6 +52,7 @@ Minimalist native Android C IDE powered by **TinyCC (`tcc -run`)** — built dir
 - **Bundled TinyCC (`tcc -run`)**: Instant in-memory C compile & execute with bundled standard C headers, `-lm` math library, local workspace `-I` header resolution, optional compiler warnings toggle, and configurable CLI `argc`/`argv` arguments (long-press `▶ RUN`)
 - **Interactive Terminal**: Real-time `stdout`/`stderr` streaming, unbuffered I/O for `scanf`/`fgets`, input field that auto-enables only when the C code reads `stdin`, execution duration timing, tap-to-jump on error/warning lines + diagnostic navigation bar, `STOP` button to kill running programs, and expandable/collapsible panel
 - **Beginner-Friendly Diagnostics**: `[lint]` warnings untuk `scanf` tanpa `&`, jumlah argumen format yang tidak cocok, `gets()`, dan assignment di dalam kondisi — plus petunjuk error TinyCC berbahasa Indonesia saat baris error diketuk
+- **Debugger Sederhana**: Tekan lama gutter untuk breakpoint, jalankan lewat **File > Debug (Breakpoint)**, lalu **Lanjut/Stop** dari debug bar. Editor menyorot baris yang berhenti, lengkap dengan output `[DBG]` di terminal
 - **Latihan Soal (Challenge Mode)**: 6 soal pemula dengan starter code, input uji, dan output yang diharapkan. Tombol **Cek** menjalankan program otomatis, membandingkan output (normalisasi spasi), dan menyimpan progres `✓` antar sesi
 - **Workspace, Tabs, Export/Import & Offline Learning**: Closable file tabs (`✕`) with persisted open-tab state and unsaved `*` indicator, create/rename/open/delete `.c` and `.h` files, **Export / Import** via Android Storage Access Framework, 9 built-in starter templates, and **Offline C Cheatsheet** (Format I/O, Tipe Data, Operator, Stdlib C, Tabel ASCII)
 - **About & In-App Self-Update**: Automatic update notifications on startup, changelog preview, and direct in-app APK download & installation from GitHub

@@ -24,7 +24,8 @@ public final class FileWorkspaceRepository implements WorkspaceRepository {
 
     @Override
     public List<String> listFileNames() {
-        File[] files = workspaceDir.listFiles((dir, name) -> name.endsWith(".c") || name.endsWith(".h"));
+        File[] files = workspaceDir.listFiles((dir, name) ->
+                !name.startsWith(".") && (name.endsWith(".c") || name.endsWith(".h")));
         List<String> names = new ArrayList<>();
         if (files != null) {
             for (File f : files) {
@@ -97,5 +98,16 @@ public final class FileWorkspaceRepository implements WorkspaceRepository {
     @Override
     public File resolvePhysicalFile(String fileName) {
         return new File(workspaceDir, fileName);
+    }
+
+    @Override
+    public File writeScratch(String fileName, String content) {
+        File file = new File(workspaceDir, fileName);
+        try (FileOutputStream fos = new FileOutputStream(file)) {
+            fos.write((content == null ? "" : content).getBytes(StandardCharsets.UTF_8));
+            return file;
+        } catch (Exception e) {
+            return null;
+        }
     }
 }

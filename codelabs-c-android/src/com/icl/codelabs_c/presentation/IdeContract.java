@@ -7,6 +7,7 @@ import com.icl.codelabs_c.domain.model.SourceFile;
 import com.icl.codelabs_c.presentation.theme.ThemePalette;
 
 import java.util.List;
+import java.util.Set;
 
 public interface IdeContract {
 
@@ -34,6 +35,11 @@ public interface IdeContract {
         void appendTerminal(String text, OutputType type);
         void updateDiagnostics(List<CompilerDiagnostic> diagnostics);
         void jumpEditorToLine(int line);
+        void showDebugLine(int line);
+        void clearDebugLine();
+        void setBreakpoints(Set<Integer> lines);
+        void showDebugBar();
+        void hideDebugBar();
         void showToast(String message);
         void showChallengeBar(String title, boolean completed);
         void hideChallengeBar();
@@ -71,6 +77,11 @@ public interface IdeContract {
         void onApplyTemplate(CodeTemplate template);
         void onDeleteCurrentFile();
         void onDiagnosticSelected(CompilerDiagnostic diagnostic);
+        void onToggleBreakpoint(int line);
+        void onClearBreakpoints();
+        void onDebugRun();
+        void onDebugContinue();
+        void onDebugStop();
         String getCurrentFileName();
         List<String> getWorkspaceFileNames();
         void onStartChallenge(Challenge challenge);
