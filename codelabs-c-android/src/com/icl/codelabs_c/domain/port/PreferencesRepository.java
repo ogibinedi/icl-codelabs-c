@@ -17,4 +17,9 @@ public interface PreferencesRepository {
     void setWarningsEnabled(boolean enabled);
     String getRunArgs();
     void setRunArgs(String args);
+    String getActiveChallengeId();
+    void setActiveChallengeId(String challengeId);
+    List<String> getCompletedChallengeIds();
+    boolean isChallengeCompleted(String challengeId);
+    void setChallengeCompleted(String challengeId, boolean completed);
 }

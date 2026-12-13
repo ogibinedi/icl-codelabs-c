@@ -18,6 +18,8 @@ public final class SharedPrefsRepository implements PreferencesRepository {
     private static final String KEY_WORD_WRAP = "word_wrap";
     private static final String KEY_WARNINGS = "compiler_warnings";
     private static final String KEY_RUN_ARGS = "run_args";
+    private static final String KEY_ACTIVE_CHALLENGE = "active_challenge";
+    private static final String KEY_COMPLETED_CHALLENGES = "completed_challenges";
     private static final float DEFAULT_FONT_SIZE_SP = 14f;
 
     private final SharedPreferences prefs;
@@ -122,5 +124,49 @@ public final class SharedPrefsRepository implements PreferencesRepository {
     @Override
     public void setRunArgs(String args) {
         prefs.edit().putString(KEY_RUN_ARGS, args == null ? "" : args).apply();
+    }
+
+    @Override
+    public String getActiveChallengeId() {
+        return prefs.getString(KEY_ACTIVE_CHALLENGE, "");
+    }
+
+    @Override
+    public void setActiveChallengeId(String challengeId) {
+        prefs.edit().putString(KEY_ACTIVE_CHALLENGE, challengeId == null ? "" : challengeId).apply();
+    }
+
+    @Override
+    public List<String> getCompletedChallengeIds() {
+        String raw = prefs.getString(KEY_COMPLETED_CHALLENGES, "");
+        List<String> ids = new ArrayList<>();
+        if (raw != null && !raw.isEmpty()) {
+            for (String part : raw.split("\n")) {
+                String trimmed = part.trim();
+                if (!trimmed.isEmpty() && !ids.contains(trimmed)) {
+                    ids.add(trimmed);
+                }
+            }
+        }
+        return ids;
+    }
+
+    @Override
+    public boolean isChallengeCompleted(String challengeId) {
+        return challengeId != null && getCompletedChallengeIds().contains(challengeId);
+    }
+
+    @Override
+    public void setChallengeCompleted(String challengeId, boolean completed) {
+        if (challengeId == null || challengeId.isEmpty()) return;
+        List<String> ids = getCompletedChallengeIds();
+        boolean changed = completed ? ids.add(challengeId) : ids.remove(challengeId);
+        if (!changed) return;
+        StringBuilder sb = new StringBuilder();
+        for (String id : ids) {
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(id);
+        }
+        prefs.edit().putString(KEY_COMPLETED_CHALLENGES, sb.toString()).apply();
     }
 }

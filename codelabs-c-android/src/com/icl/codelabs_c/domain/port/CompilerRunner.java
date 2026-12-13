@@ -16,6 +16,7 @@ public interface CompilerRunner {
     void prepareAsync(Listener listener);
     void run(File sourceFile, CompilerOptions options, Listener listener);
     boolean sendInput(String line);
+    void sendInputAndClose(String text);
     void stop();
     boolean isRunning();
 }

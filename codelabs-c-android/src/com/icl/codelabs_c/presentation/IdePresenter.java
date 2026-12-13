@@ -1,6 +1,8 @@
 package com.icl.codelabs_c.presentation;
 
 import com.icl.codelabs_c.domain.model.CodeTemplate;
+import com.icl.codelabs_c.domain.model.Challenge;
+import com.icl.codelabs_c.domain.model.ChallengeCatalog;
 import com.icl.codelabs_c.domain.model.CompilerDiagnostic;
 import com.icl.codelabs_c.domain.model.CompilerOptions;
 import com.icl.codelabs_c.domain.model.SourceFile;
@@ -10,6 +12,8 @@ import com.icl.codelabs_c.domain.port.WorkspaceRepository;
 import com.icl.codelabs_c.domain.util.SimpleLinter;
 import com.icl.codelabs_c.domain.util.StdinDetector;
 import com.icl.codelabs_c.domain.util.TccDiagnosticParser;
+import com.icl.codelabs_c.domain.util.OutputNormalizer;
+import com.icl.codelabs_c.domain.util.TccErrorHints;
 import com.icl.codelabs_c.presentation.IdeContract.OutputType;
 import com.icl.codelabs_c.presentation.theme.ThemePalette;
 
@@ -26,6 +30,7 @@ public final class IdePresenter implements IdeContract.Presenter, CompilerRunner
 
     private ThemePalette currentTheme;
     private SourceFile activeFile;
+    private Challenge activeChallenge;
     private String savedContent = "";
     private boolean isDirty = false;
     private boolean compilerReady = false;
@@ -58,6 +63,7 @@ public final class IdePresenter implements IdeContract.Presenter, CompilerRunner
         }
         initOpenTabs(lastFile);
         loadAndShowFile(lastFile);
+        restoreActiveChallenge();
 
         view.setTerminalStatus("SETUP...");
         view.appendTerminal("[Menyiapkan TinyCC & header standar C...]\n", OutputType.SYSTEM);
@@ -77,6 +83,17 @@ public final class IdePresenter implements IdeContract.Presenter, CompilerRunner
     @Override
     public void onToggleTheme() {
         currentTheme = currentTheme.next();
+        prefs.setThemeName(currentTheme.name);
+        view.applyTheme(currentTheme);
+    }
+
+    @Override
+    public void onThemeSelected(String themeName) {
+        ThemePalette selected = ThemePalette.byName(themeName);
+        if (selected.name.equals(currentTheme.name)) {
+            return;
+        }
+        currentTheme = selected;
         prefs.setThemeName(currentTheme.name);
         view.applyTheme(currentTheme);
     }
@@ -353,6 +370,10 @@ public final class IdePresenter implements IdeContract.Presenter, CompilerRunner
     @Override
     public void onDiagnosticSelected(CompilerDiagnostic diagnostic) {
         if (diagnostic == null) return;
+        String hint = TccErrorHints.hintFor(diagnostic.getMessage());
+        if (!hint.isEmpty()) {
+            view.showToast("Hint: " + hint);
+        }
         String targetFile = diagnostic.getFileName();
         if (!targetFile.isEmpty()
                 && (activeFile == null || !activeFile.getName().equals(targetFile))
@@ -362,6 +383,119 @@ public final class IdePresenter implements IdeContract.Presenter, CompilerRunner
             view.updateDiagnostics(filterDiagnosticsForActiveFile());
         }
         view.jumpEditorToLine(diagnostic.getLine());
+    }
+
+    @Override
+    public void onStartChallenge(Challenge challenge) {
+        if (challenge == null) return;
+        persistActiveFile(false);
+        String fileName = challenge.getFileName();
+        if (!workspace.exists(fileName)) {
+            workspace.save(new SourceFile(fileName, challenge.getStarterCode()));
+        }
+        activeChallenge = null;
+        loadAndShowFile(fileName);
+        activeChallenge = challenge;
+        prefs.setActiveChallengeId(challenge.getId());
+        view.showChallengeBar(challenge.getTitle(), prefs.isChallengeCompleted(challenge.getId()));
+        view.showToast("Latihan dimuat: " + challenge.getTitle());
+    }
+
+    @Override
+    public void onCheckChallenge() {
+        if (activeChallenge == null) {
+            view.showToast("Pilih latihan dulu dari menu File > Latihan Soal");
+            return;
+        }
+        if (!compilerReady) {
+            view.showToast("TinyCC masih disiapkan, tunggu sebentar...");
+            return;
+        }
+        if (compiler.isRunning()) {
+            view.showToast("Hentikan program yang sedang berjalan dulu");
+            return;
+        }
+        if (activeFile == null || activeFile.getName().endsWith(".h")) {
+            view.showToast("Buka file .c latihan untuk mengecek jawaban");
+            return;
+        }
+
+        persistActiveFile(false);
+        final Challenge challenge = activeChallenge;
+        final StringBuilder stdout = new StringBuilder();
+        final StringBuilder stderr = new StringBuilder();
+        view.showChallengeProgress();
+
+        CompilerOptions options = new CompilerOptions(
+                prefs.isWarningsEnabled(), Collections.emptyList());
+        compiler.run(workspace.resolvePhysicalFile(activeFile.getName()), options,
+                new CompilerRunner.Listener() {
+                    @Override
+                    public void onEnvironmentReady() {
+                    }
+
+                    @Override
+                    public void onExecutionStarted() {
+                        compiler.sendInputAndClose(challenge.getStdin());
+                    }
+
+                    @Override
+                    public void onOutputReceived(String text, boolean isError) {
+                        if (isError) {
+                            stderr.append(text);
+                        } else {
+                            stdout.append(text);
+                        }
+                    }
+
+                    @Override
+                    public void onExecutionFinished(int exitCode, long durationMs) {
+                        view.hideChallengeProgress();
+                        String expected = OutputNormalizer.normalize(challenge.getExpectedOutput());
+                        String actual = OutputNormalizer.normalize(stdout.toString());
+                        boolean passed = exitCode == 0 && actual.equals(expected);
+                        if (passed) {
+                            prefs.setChallengeCompleted(challenge.getId(), true);
+                            view.showChallengeBar(challenge.getTitle(), true);
+                        }
+                        String errors = OutputNormalizer.normalize(stderr.toString());
+                        if (exitCode != 0 && errors.isEmpty()) {
+                            errors = "Program berhenti dengan kode " + exitCode;
+                        }
+                        view.showChallengeResult(passed, expected, actual, errors);
+                    }
+                });
+    }
+
+    @Override
+    public void onCancelChallengeCheck() {
+        compiler.stop();
+        view.hideChallengeProgress();
+        view.showToast("Pengecekan dibatalkan");
+    }
+
+    @Override
+    public void onExitChallenge() {
+        if (activeChallenge == null) return;
+        activeChallenge = null;
+        prefs.setActiveChallengeId("");
+        view.hideChallengeBar();
+        view.showToast("Mode latihan ditutup");
+    }
+
+    @Override
+    public Challenge getActiveChallenge() {
+        return activeChallenge;
+    }
+
+    @Override
+    public boolean isChallengeCompleted(String challengeId) {
+        return prefs.isChallengeCompleted(challengeId);
+    }
+
+    @Override
+    public List<String> getCompletedChallengeIds() {
+        return prefs.getCompletedChallengeIds();
     }
 
     @Override
@@ -487,6 +621,11 @@ public final class IdePresenter implements IdeContract.Presenter, CompilerRunner
         prefs.setLastOpenedFile(fileName);
         view.displaySourceFile(activeFile);
         view.setTerminalInputEnabled(StdinDetector.usesStdin(savedContent));
+        if (activeChallenge != null && !activeChallenge.getFileName().equals(fileName)) {
+            activeChallenge = null;
+            prefs.setActiveChallengeId("");
+            view.hideChallengeBar();
+        }
         refreshTabs();
     }
 
@@ -494,6 +633,20 @@ public final class IdePresenter implements IdeContract.Presenter, CompilerRunner
         String activeName = activeFile != null ? activeFile.getName() : "";
         view.updateWorkspaceTabs(new ArrayList<>(openTabs), activeName, isDirty);
     }
+
+    private void restoreActiveChallenge() {
+        String id = prefs.getActiveChallengeId();
+        if (id == null || id.isEmpty()) return;
+        Challenge challenge = ChallengeCatalog.byId(id);
+        if (challenge == null || activeFile == null
+                || !challenge.getFileName().equals(activeFile.getName())) {
+            prefs.setActiveChallengeId("");
+            return;
+        }
+        activeChallenge = challenge;
+        view.showChallengeBar(challenge.getTitle(), prefs.isChallengeCompleted(challenge.getId()));
+    }
+
 
     private void persistActiveFile(boolean notify) {
         if (activeFile == null) return;

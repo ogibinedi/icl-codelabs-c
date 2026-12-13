@@ -1,6 +1,7 @@
 package com.icl.codelabs_c.presentation;
 
 import com.icl.codelabs_c.domain.model.CodeTemplate;
+import com.icl.codelabs_c.domain.model.Challenge;
 import com.icl.codelabs_c.domain.model.CompilerDiagnostic;
 import com.icl.codelabs_c.domain.model.SourceFile;
 import com.icl.codelabs_c.presentation.theme.ThemePalette;
@@ -34,6 +35,11 @@ public interface IdeContract {
         void updateDiagnostics(List<CompilerDiagnostic> diagnostics);
         void jumpEditorToLine(int line);
         void showToast(String message);
+        void showChallengeBar(String title, boolean completed);
+        void hideChallengeBar();
+        void showChallengeProgress();
+        void hideChallengeProgress();
+        void showChallengeResult(boolean passed, String expected, String actual, String errors);
     }
 
     interface Presenter {
@@ -41,6 +47,7 @@ public interface IdeContract {
         void stop();
         void onPause();
         void onToggleTheme();
+        void onThemeSelected(String themeName);
         void onFontSizeSelected(float fontSizeSp);
         float getCurrentFontSizeSp();
         void onToggleWordWrap();
@@ -66,5 +73,12 @@ public interface IdeContract {
         void onDiagnosticSelected(CompilerDiagnostic diagnostic);
         String getCurrentFileName();
         List<String> getWorkspaceFileNames();
+        void onStartChallenge(Challenge challenge);
+        void onCheckChallenge();
+        void onCancelChallengeCheck();
+        void onExitChallenge();
+        Challenge getActiveChallenge();
+        boolean isChallengeCompleted(String challengeId);
+        List<String> getCompletedChallengeIds();
     }
 }

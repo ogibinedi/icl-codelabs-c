@@ -68,6 +68,7 @@ public final class SimpleLinter {
             }
         }
         out.addAll(found.values());
+        out.addAll(BeginnerDiagnostics.analyze(fileName, source));
         return out;
     }
 

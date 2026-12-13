@@ -75,6 +75,27 @@ public final class TccCompilerRunner implements CompilerRunner {
     }
 
     @Override
+    public void sendInputAndClose(String text) {
+        OutputStream stdin = processStdin;
+        if (stdin == null || !isRunning()) return;
+        final byte[] data = (text == null ? "" : text).getBytes(StandardCharsets.UTF_8);
+        new Thread(() -> {
+            try {
+                if (data.length > 0) {
+                    stdin.write(data);
+                }
+                stdin.flush();
+            } catch (IOException ignored) {
+            } finally {
+                try {
+                    stdin.close();
+                } catch (IOException ignored) {
+                }
+            }
+        }).start();
+    }
+
+    @Override
     public void stop() {
         Process proc;
         synchronized (this) {

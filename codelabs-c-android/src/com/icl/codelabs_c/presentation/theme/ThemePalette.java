@@ -129,11 +129,25 @@ public final class ThemePalette {
     }
 
     public static ThemePalette byName(String name) {
-        return DARK.name.equals(name) ? DARK : CLASSIC_BLUE;
+        for (ThemePalette palette : ALL) {
+            if (palette.name.equals(name)) {
+                return palette;
+            }
+        }
+        return CLASSIC_BLUE;
+    }
+
+    public static ThemePalette[] values() {
+        return ALL.clone();
     }
 
     public ThemePalette next() {
-        return this == CLASSIC_BLUE ? DARK : CLASSIC_BLUE;
+        for (int i = 0; i < ALL.length; i++) {
+            if (ALL[i] == this) {
+                return ALL[(i + 1) % ALL.length];
+            }
+        }
+        return DARK;
     }
 
     public static final ThemePalette CLASSIC_BLUE = new ThemePalette(
@@ -169,4 +183,59 @@ public final class ThemePalette {
             0xFFE6EDF3, 0xFFFF7B72, 0xFF7EE787, 0xFF79C0FF,
             0xFF121820, 0xFFE6EDF3, 0xFF6E7681
     );
+
+    public static final ThemePalette DRACULA = new ThemePalette(
+            "Dracula",
+            0xFF191A21, 0xFF21222C, 0xFF343746, 0xFFF8F8F2,
+            0xFF50FA7B, 0xFF191A21, 0xFFFF5555, 0xFFFFFFFF,
+            0xFF282A36, 0xFFF8F8F2, 0xFF21222C, 0xFF6272A4, 0xFF44475A,
+            0xFF44475A, 0xFFF8F8F2, 0xFF44475A, 0xFF8BE9FD,
+            0x44FF5555, 0x44FFB86C, 0xFFFFB86C,
+            0x55F1FA8C, 0x99FF79C6,
+            0xFF21222C, 0xFF44475A, 0xFFF8F8F2, 0xFF282A36, 0xFF6272A4,
+            0xFF21222C, 0xFF6272A4, 0xFF44475A, 0xFFF8F8F2,
+            0xFFFF79C6, 0xFF8BE9FD, 0xFF50FA7B, 0xFFFFB86C, 0xFFF1FA8C, 0xFFBD93F9, 0xFF6272A4,
+            0xFF21222C, 0xFF343746, 0xFFF8F8F2,
+            0xFF21222C, 0xFFF8F8F2, 0xFF191A21,
+            0xFFF8F8F2, 0xFFFF5555, 0xFF50FA7B, 0xFF8BE9FD,
+            0xFF21222C, 0xFFF8F8F2, 0xFF6272A4
+    );
+
+    public static final ThemePalette NORD = new ThemePalette(
+            "Nord",
+            0xFF242933, 0xFF2E3440, 0xFF3B4252, 0xFFECEFF4,
+            0xFFA3BE8C, 0xFF2E3440, 0xFFBF616A, 0xFFECEFF4,
+            0xFF2E3440, 0xFFD8DEE9, 0xFF292E39, 0xFF616E88, 0xFF434C5E,
+            0xFF3B4252, 0xFFECEFF4, 0xFF434C5E, 0xFF88C0D0,
+            0x44BF616A, 0x44EBCB8B, 0xFFEBCB8B,
+            0x55EBCB8B, 0x9988C0D0,
+            0xFF2E3440, 0xFF434C5E, 0xFFECEFF4, 0xFF2E3440, 0xFF616E88,
+            0xFF3B4252, 0xFF4C566A, 0xFF434C5E, 0xFFECEFF4,
+            0xFF81A1C1, 0xFF8FBCBB, 0xFF88C0D0, 0xFFD08770, 0xFFA3BE8C, 0xFFB48EAD, 0xFF616E88,
+            0xFF2E3440, 0xFF3B4252, 0xFFD8DEE9,
+            0xFF2E3440, 0xFFD8DEE9, 0xFF272C36,
+            0xFFD8DEE9, 0xFFBF616A, 0xFFA3BE8C, 0xFF88C0D0,
+            0xFF3B4252, 0xFFECEFF4, 0xFF616E88
+    );
+
+    public static final ThemePalette GRUVBOX = new ThemePalette(
+            "Gruvbox Dark",
+            0xFF1D2021, 0xFF3C3836, 0xFF504945, 0xFFEBDBB2,
+            0xFFB8BB26, 0xFF282828, 0xFFFB4934, 0xFFFBF1C7,
+            0xFF282828, 0xFFEBDBB2, 0xFF1D2021, 0xFF928374, 0xFF504945,
+            0xFF3C3836, 0xFFFABD2F, 0xFF504945, 0xFF83A598,
+            0x44FB4934, 0x44FABD2F, 0xFFFABD2F,
+            0x55FABD2F, 0x99FE8019,
+            0xFF1D2021, 0xFF504945, 0xFFEBDBB2, 0xFF282828, 0xFF928374,
+            0xFF3C3836, 0xFF665C54, 0xFF504945, 0xFFEBDBB2,
+            0xFFFB4934, 0xFFFABD2F, 0xFFB8BB26, 0xFFFE8019, 0xFFB8BB26, 0xFFD3869B, 0xFF928374,
+            0xFF1D2021, 0xFF3C3836, 0xFFEBDBB2,
+            0xFF1D2021, 0xFFEBDBB2, 0xFF1D2021,
+            0xFFEBDBB2, 0xFFFB4934, 0xFFB8BB26, 0xFF83A598,
+            0xFF3C3836, 0xFFEBDBB2, 0xFF928374
+    );
+
+    private static final ThemePalette[] ALL = {
+            CLASSIC_BLUE, DARK, DRACULA, NORD, GRUVBOX
+    };
 }

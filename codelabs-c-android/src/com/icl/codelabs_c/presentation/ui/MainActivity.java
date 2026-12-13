@@ -30,11 +30,14 @@ import com.icl.codelabs_c.data.GitHubAppUpdater;
 import com.icl.codelabs_c.data.SharedPrefsRepository;
 import com.icl.codelabs_c.data.TccCompilerRunner;
 import com.icl.codelabs_c.domain.model.AppUpdateInfo;
+import com.icl.codelabs_c.domain.model.Challenge;
+import com.icl.codelabs_c.domain.model.ChallengeCatalog;
 import com.icl.codelabs_c.domain.model.CodeTemplate;
 import com.icl.codelabs_c.domain.model.CompilerDiagnostic;
 import com.icl.codelabs_c.domain.model.CompletionItem;
 import com.icl.codelabs_c.domain.model.SourceFile;
 import com.icl.codelabs_c.domain.port.AppUpdater;
+import com.icl.codelabs_c.domain.util.CFunctionOutline;
 import com.icl.codelabs_c.presentation.IdeContract;
 import com.icl.codelabs_c.presentation.IdePresenter;
 import com.icl.codelabs_c.presentation.theme.ThemePalette;
@@ -74,6 +77,13 @@ public final class MainActivity extends Activity implements IdeContract.View {
     private TextView updateBannerText;
     private TextView updateBannerActionBtn;
     private TextView updateBannerDismissBtn;
+
+    private LinearLayout challengeBar;
+    private TextView challengeTitleView;
+    private TextView challengeInfoBtn;
+    private TextView challengeCheckBtn;
+    private TextView challengeExitBtn;
+    private AlertDialog challengeProgressDialog;
 
     private FileTabBarView fileTabBar;
     private FindReplaceBarView findReplaceBar;
@@ -146,6 +156,9 @@ public final class MainActivity extends Activity implements IdeContract.View {
 
         updateBanner = buildUpdateBanner();
         rootLayout.addView(updateBanner, UiFactory.matchWrap());
+
+        challengeBar = buildChallengeBar();
+        rootLayout.addView(challengeBar, UiFactory.matchWrap());
 
         fileTabBar = new FileTabBarView(this, new FileTabBarView.Listener() {
             @Override
@@ -479,7 +492,12 @@ public final class MainActivity extends Activity implements IdeContract.View {
         bar.addView(aboutBtn, UiFactory.wrapWithRightMargin(this, 6));
 
         themeBtn = UiFactory.createMonoButton(this, "Theme", 13f, 10, 7);
+        themeBtn.setContentDescription("Ganti tema (tekan lama untuk pilih tema)");
         themeBtn.setOnClickListener(v -> presenter.onToggleTheme());
+        themeBtn.setOnLongClickListener(v -> {
+            showThemePicker();
+            return true;
+        });
         bar.addView(themeBtn, UiFactory.wrapWithRightMargin(this, 6));
 
         runBtn = UiFactory.createMonoButton(this, "▶ RUN", 13f, 10, 7);
@@ -527,6 +545,38 @@ public final class MainActivity extends Activity implements IdeContract.View {
         banner.addView(updateBannerDismissBtn);
 
         return banner;
+    }
+
+    private LinearLayout buildChallengeBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(
+                UiFactory.dp(this, 8), UiFactory.dp(this, 5),
+                UiFactory.dp(this, 8), UiFactory.dp(this, 5));
+        bar.setVisibility(View.GONE);
+
+        challengeTitleView = new TextView(this);
+        challengeTitleView.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        challengeTitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        challengeTitleView.setSingleLine(true);
+        challengeTitleView.setEllipsize(TextUtils.TruncateAt.END);
+        bar.addView(challengeTitleView, UiFactory.weightedHorizontal(1.0f));
+
+        challengeInfoBtn = UiFactory.createMonoButton(this, "Soal", 12f, 8, 4);
+        challengeInfoBtn.setOnClickListener(v -> showActiveChallengeDetail());
+        bar.addView(challengeInfoBtn, UiFactory.wrapWithRightMargin(this, 6));
+
+        challengeCheckBtn = UiFactory.createMonoButton(this, "Cek", 12f, 8, 4);
+        challengeCheckBtn.setOnClickListener(v -> presenter.onCheckChallenge());
+        bar.addView(challengeCheckBtn, UiFactory.wrapWithRightMargin(this, 6));
+
+        challengeExitBtn = UiFactory.createMonoButton(this, "✕", 12f, 8, 4);
+        challengeExitBtn.setContentDescription("Tutup mode latihan");
+        challengeExitBtn.setOnClickListener(v -> presenter.onExitChallenge());
+        bar.addView(challengeExitBtn);
+
+        return bar;
     }
 
     private void applyTerminalSize() {
@@ -583,6 +633,15 @@ public final class MainActivity extends Activity implements IdeContract.View {
         updateBannerActionBtn.setTextColor(p.runBtnText);
         updateBannerDismissBtn.setBackgroundColor(p.symbolBtnBg);
         updateBannerDismissBtn.setTextColor(p.symbolBtnText);
+
+        challengeBar.setBackgroundColor(p.symbolBarBg);
+        challengeTitleView.setTextColor(p.symbolBtnText);
+        challengeInfoBtn.setBackgroundColor(p.symbolBtnBg);
+        challengeInfoBtn.setTextColor(p.symbolBtnText);
+        challengeCheckBtn.setBackgroundColor(p.runBtnBg);
+        challengeCheckBtn.setTextColor(p.runBtnText);
+        challengeExitBtn.setBackgroundColor(p.symbolBtnBg);
+        challengeExitBtn.setTextColor(p.symbolBtnText);
 
         fileTabBar.applyTheme(p);
         findReplaceBar.applyTheme(p);
@@ -698,6 +757,147 @@ public final class MainActivity extends Activity implements IdeContract.View {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
     }
 
+    @Override
+    public void showChallengeBar(String title, boolean completed) {
+        challengeTitleView.setText("Latihan: " + title + (completed ? "  ✓" : ""));
+        challengeBar.setVisibility(View.VISIBLE);
+    }
+
+    @Override
+    public void hideChallengeBar() {
+        challengeBar.setVisibility(View.GONE);
+    }
+
+    @Override
+    public void showChallengeProgress() {
+        if (challengeProgressDialog != null) return;
+        challengeProgressDialog = new AlertDialog.Builder(this)
+                .setTitle("Mengecek Jawaban")
+                .setMessage("Program sedang dijalankan dengan input dari soal...")
+                .setNegativeButton("Batalkan", (dialog, which) -> presenter.onCancelChallengeCheck())
+                .setCancelable(false)
+                .show();
+    }
+
+    @Override
+    public void hideChallengeProgress() {
+        if (challengeProgressDialog != null) {
+            challengeProgressDialog.dismiss();
+            challengeProgressDialog = null;
+        }
+    }
+
+    @Override
+    public void showChallengeResult(boolean passed, String expected, String actual, String errors) {
+        hideChallengeProgress();
+
+        StringBuilder message = new StringBuilder();
+        if (passed) {
+            message.append("Jawaban benar! Output program sudah sesuai dengan soal.");
+        } else {
+            message.append("Output belum sesuai.\n\n");
+            message.append("Diharapkan:\n");
+            message.append(expected.isEmpty() ? "(kosong)" : expected);
+            message.append("\n\nOutput program:\n");
+            message.append(actual.isEmpty() ? "(kosong)" : actual);
+            if (errors != null && !errors.isEmpty()) {
+                message.append("\n\nError:\n").append(errors);
+            }
+        }
+
+        TextView detailView = new TextView(this);
+        detailView.setTypeface(Typeface.MONOSPACE);
+        detailView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        detailView.setTextIsSelectable(true);
+        int pad = UiFactory.dp(this, 16);
+        detailView.setPadding(pad, pad, pad, pad);
+        detailView.setText(message.toString());
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(this)
+                .setTitle(passed ? "Latihan Selesai" : "Coba Lagi")
+                .setView(detailView)
+                .setPositiveButton("Tutup", null);
+        if (passed) {
+            builder.setNeutralButton("Latihan Lain", (dialog, which) -> showChallengesDialog());
+        } else {
+            builder.setNeutralButton("Lihat Soal", (dialog, which) -> showActiveChallengeDetail());
+        }
+        builder.show();
+    }
+
+    private String buildChallengeDetailText(Challenge challenge) {
+        StringBuilder text = new StringBuilder();
+        text.append(challenge.getDescription());
+        text.append("\n\nInput yang diberikan:\n");
+        text.append(challenge.getStdin().isEmpty() ? "(tidak ada)" : challenge.getStdin());
+        text.append("\nOutput yang diharapkan:\n");
+        text.append(challenge.getExpectedOutput());
+        text.append("\nPetunjuk:\n");
+        text.append(challenge.getHint());
+        if (presenter.isChallengeCompleted(challenge.getId())) {
+            text.append("\n\nStatus: ✓ sudah selesai");
+        }
+        return text.toString();
+    }
+
+    private void showChallengesDialog() {
+        List<Challenge> challenges = ChallengeCatalog.all();
+        String[] labels = new String[challenges.size()];
+        for (int i = 0; i < challenges.size(); i++) {
+            Challenge challenge = challenges.get(i);
+            labels[i] = (presenter.isChallengeCompleted(challenge.getId()) ? "✓ " : "○ ")
+                    + challenge.getTitle();
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Latihan Soal Codelabs")
+                .setItems(labels, (dialog, which) -> showChallengeDetail(challenges.get(which)))
+                .setNegativeButton("Tutup", null)
+                .show();
+    }
+
+    private void showChallengeDetail(Challenge challenge) {
+        new AlertDialog.Builder(this)
+                .setTitle(challenge.getTitle())
+                .setMessage(buildChallengeDetailText(challenge))
+                .setPositiveButton("Kerjakan", (dialog, which) -> presenter.onStartChallenge(challenge))
+                .setNegativeButton("Tutup", null)
+                .show();
+    }
+
+    private void showActiveChallengeDetail() {
+        Challenge challenge = presenter.getActiveChallenge();
+        if (challenge == null) {
+            showToast("Tidak ada latihan aktif");
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(challenge.getTitle())
+                .setMessage(buildChallengeDetailText(challenge))
+                .setPositiveButton("Cek Jawaban", (dialog, which) -> presenter.onCheckChallenge())
+                .setNegativeButton("Tutup", null)
+                .show();
+    }
+
+    private void showThemePicker() {
+        ThemePalette[] themes = ThemePalette.values();
+        String[] names = new String[themes.length];
+        int checked = 0;
+        for (int i = 0; i < themes.length; i++) {
+            names[i] = themes[i].name;
+            if (themes[i].name.equals(activePalette.name)) {
+                checked = i;
+            }
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Pilih Tema")
+                .setSingleChoiceItems(names, checked, (dialog, which) -> {
+                    presenter.onThemeSelected(themes[which].name);
+                    dialog.dismiss();
+                })
+                .setNegativeButton("Tutup", null)
+                .show();
+    }
+
     private void showFileMenu() {
         String currentArgs = presenter.getRunArgs().trim();
         String argsLabel = currentArgs.isEmpty()
@@ -722,9 +922,11 @@ public final class MainActivity extends Activity implements IdeContract.View {
                 new IconMenuAdapter.MenuItem(R.drawable.ic_menu_import, "Import File (.c/.h)...", accentTint),
                 new IconMenuAdapter.MenuItem(R.drawable.ic_menu_search, "Cari & Ganti...", accentTint),
                 new IconMenuAdapter.MenuItem(R.drawable.ic_menu_goto_line, "Lompat ke Baris...", accentTint),
+                new IconMenuAdapter.MenuItem(R.drawable.ic_menu_outline, "Outline Fungsi...", accentTint),
                 new IconMenuAdapter.MenuItem(R.drawable.ic_menu_format, "Rapikan Kode (Format)", accentTint),
                 new IconMenuAdapter.MenuItem(R.drawable.ic_menu_template, "Template Kode C...", accentTint),
                 new IconMenuAdapter.MenuItem(R.drawable.ic_menu_book, "Referensi Cepat C (Cheatsheet)", accentTint),
+                new IconMenuAdapter.MenuItem(R.drawable.ic_menu_challenge, "Latihan Soal (Codelabs)...", infoTint),
                 new IconMenuAdapter.MenuItem(R.drawable.ic_menu_terminal, argsLabel, accentTint),
                 new IconMenuAdapter.MenuItem(R.drawable.ic_menu_settings, "Pengaturan Editor...", accentTint),
                 new IconMenuAdapter.MenuItem(R.drawable.ic_menu_info, aboutLabel, infoTint)
@@ -762,28 +964,34 @@ public final class MainActivity extends Activity implements IdeContract.View {
                             showGoToLineDialog();
                             break;
                         case 9:
+                            showOutlineDialog();
+                            break;
+                        case 10:
                             if (editorView.formatCode()) {
                                 showToast("Kode dirapikan");
                             } else {
                                 showToast("Kode sudah rapi");
                             }
                             break;
-                        case 10:
+                        case 11:
                             showTemplatesDialog();
                             break;
-                        case 11:
+                        case 12:
                             CCheatsheetDialog.show(this, activePalette, snippet -> {
                                 editorView.insertSymbol(snippet);
                                 showToast("Contoh disisipkan");
                             });
                             break;
-                        case 12:
-                            showRunArgsDialog();
-                            break;
                         case 13:
-                            showEditorSettingsDialog();
+                            showChallengesDialog();
                             break;
                         case 14:
+                            showRunArgsDialog();
+                            break;
+                        case 15:
+                            showEditorSettingsDialog();
+                            break;
+                        case 16:
                             openAboutScreen();
                             break;
                     }
@@ -882,6 +1090,25 @@ public final class MainActivity extends Activity implements IdeContract.View {
                     showToast("Argumen disimpan");
                 })
                 .setNegativeButton("Batal", null)
+                .show();
+    }
+
+    private void showOutlineDialog() {
+        List<CFunctionOutline.Entry> entries = CFunctionOutline.find(readEditorContent());
+        if (entries.isEmpty()) {
+            showToast("Tidak ada definisi fungsi yang ditemukan");
+            return;
+        }
+        String[] labels = new String[entries.size()];
+        for (int i = 0; i < entries.size(); i++) {
+            CFunctionOutline.Entry entry = entries.get(i);
+            labels[i] = entry.getName() + "()  —  baris " + entry.getLine();
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Outline Fungsi")
+                .setItems(labels, (dialog, which) ->
+                        editorView.jumpToLine(entries.get(which).getLine()))
+                .setNegativeButton("Tutup", null)
                 .show();
     }
 

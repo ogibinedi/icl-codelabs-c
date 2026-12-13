@@ -2,6 +2,18 @@
 
 All notable changes to **Codelabs C** are documented in this file.
 
+## [v0.0.9] - 2026-12-13
+
+### Added
+- **5 Tema Warna + Pemilih Tema**: Tambahan **Dracula**, **Nord**, dan **Gruvbox Dark** di samping Classic Blue dan Dark. Ketuk `Theme` untuk berganti cepat, atau tekan lama untuk membuka dialog **Pilih Tema** dan melihat daftar tema yang tersedia. Pilihan tema tetap tersimpan di `SharedPreferences`.
+- **Diagnostik Ramah Pemula**: Aturan lint baru di `BeginnerDiagnostics` mendeteksi `scanf` yang lupa `&`, jumlah argumen `printf`/`scanf` yang tidak cocok dengan format, pemakaian `gets()` yang berbahaya, dan assignment (`=`) di dalam kondisi `if`/`while`. Semua peringatan tampil dengan format `file:line: warning: [lint] ...`, ikut menandai gutter, dan bisa diketuk untuk lompat ke baris. Selain itu `TccErrorHints` menerjemahkan error TinyCC yang umum menjadi petunjuk singkat berbahasa Indonesia saat baris error diketuk.
+- **Outline Fungsi**: Menu **File > Outline Fungsi...** menampilkan daftar definisi fungsi pada file aktif beserta nomor barisnya, lalu melompat langsung ke fungsi yang dipilih. Komentar, string, dan prototype diabaikan.
+- **Mode Latihan Soal**: Menu **File > Latihan Soal (Codelabs)...** berisi 6 soal pemula (Halo Codelabs, Jumlah Dua Bilangan, Ganjil/Genap, Luas Persegi Panjang, Faktorial, Rata-rata Array). Setiap soal punya starter code, input uji, output yang diharapkan, dan petunjuk. Tombol **Cek** menjalankan program dengan input soal secara otomatis (`sendInputAndClose`), lalu membandingkan output dengan normalisasi spasi/newline. Status selesai ditandai `✓` dan tersimpan antar sesi.
+
+### Changed
+- `ThemePalette` sekarang menyimpan daftar tema di `ALL`, sehingga `next()` dan pemilih tema otomatis mengikuti daftar yang sama.
+- `CompilerRunner` menambah `sendInputAndClose(String)` agar program latihan menerima seluruh input sekaligus lalu EOF, tanpa menggantung menunggu ketikan pengguna.
+
 ## [v0.0.8] - 2026-12-13
 
 ### Added
