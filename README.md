@@ -14,6 +14,9 @@ Minimalist native Android C IDE powered by **TinyCC (`tcc -run`)** — built dir
   <a href="CHANGELOG.md">
     <img src="https://img.shields.io/badge/Changelog-v0.0.6-555555?style=for-the-badge&logo=github&logoColor=white" alt="Changelog" />
   </a>
+  <a href="codelabs_bahasa_c.pdf">
+    <img src="https://img.shields.io/badge/Ebook_PDF-Belajar_Bahasa_C-AA0000?style=for-the-badge&logo=adobeacrobatreader&logoColor=white" alt="Download Codelabs C Ebook (PDF)" />
+  </a>
   <a href="#c-learning-resources">
     <img src="https://img.shields.io/badge/Learn_C-Official_Docs_%26_Tutorials-0000AA?style=for-the-badge&logo=c&logoColor=white" alt="Learn C Programming" />
   </a>
@@ -99,8 +102,9 @@ Then open `CodelabsC-arm64.apk` from your Android File Manager.
 
 ## C Learning Resources
 
-> A dedicated C programming ebook for Codelabs C is currently being written. In the meantime, you can use these official references and tutorials to learn C:
+> **📘 Codelabs C Ebook is now available:** *[Belajar Bahasa C dari Nol sampai Mahir](codelabs_bahasa_c.pdf)* (PDF, Bahasa Indonesia, CC BY-SA 4.0) — bundled in this repository and free to download. You can also use these official references and tutorials to learn C:
 
+- **[Belajar Bahasa C dari Nol sampai Mahir](codelabs_bahasa_c.pdf)** — Dedicated C programming ebook for Codelabs C, from zero to advanced (PDF, Bahasa Indonesia, CC BY-SA 4.0).
 - **[cppreference — C Reference](https://en.cppreference.com/w/c)** — Comprehensive reference for the ISO C language and standard library.
 - **[GNU C Reference Manual](https://www.gnu.org/software/gnu-c-manual/gnu-c-manual.html)** — Official GNU reference manual covering C syntax, types, and language constructs.
 - **[ISO/IEC JTC1/SC22/WG14 (C Standards Committee)](https://www.open-std.org/jtc1/sc22/wg14/)** — Official portal for the ISO C standard working group and specifications.
@@ -110,4 +114,4 @@ Then open `CodelabsC-arm64.apk` from your Android File Manager.
 
 ## License
 
-This project is licensed under the [MIT License](LICENSE). Bundled [TinyCC](https://bellard.org/tcc/) binaries and runtime headers remain under their respective open-source licenses (LGPL).
+This project is licensed under the [MIT License](LICENSE). Bundled [TinyCC](https://bellard.org/tcc/) binaries and runtime headers remain under their respective open-source licenses (LGPL). The bundled ebook [Belajar Bahasa C dari Nol sampai Mahir](codelabs_bahasa_c.pdf) is licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
