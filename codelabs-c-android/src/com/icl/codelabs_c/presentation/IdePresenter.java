@@ -7,6 +7,7 @@ import com.icl.codelabs_c.domain.model.SourceFile;
 import com.icl.codelabs_c.domain.port.CompilerRunner;
 import com.icl.codelabs_c.domain.port.PreferencesRepository;
 import com.icl.codelabs_c.domain.port.WorkspaceRepository;
+import com.icl.codelabs_c.domain.util.SimpleLinter;
 import com.icl.codelabs_c.domain.util.TccDiagnosticParser;
 import com.icl.codelabs_c.presentation.IdeContract.OutputType;
 import com.icl.codelabs_c.presentation.theme.ThemePalette;
@@ -179,6 +180,13 @@ public final class IdePresenter implements IdeContract.Presenter, CompilerRunner
         }
         cmdEcho.append('\n');
         view.appendTerminal(cmdEcho.toString(), OutputType.SYSTEM);
+
+        if (warnings) {
+            // TinyCC tidak mendeteksi variabel tak terpakai / belum diisi.
+            for (String w : SimpleLinter.lint(activeFile.getName(), view.readEditorContent())) {
+                onOutputReceived(w + "\n", true);
+            }
+        }
 
         compiler.run(workspace.resolvePhysicalFile(activeFile.getName()), options, this);
     }
