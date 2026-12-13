@@ -2,6 +2,11 @@
 
 All notable changes to **Codelabs C** are documented in this file.
 
+## [v0.0.8] - 2026-12-13
+
+### Added
+- **Terminal Input Otomatis**: Kolom input terminal sekarang nonaktif secara default dan baru aktif saat kode C benar-benar membaca `stdin` (`scanf`, `getchar`, `gets`, serta `fgets`/`fscanf`/`getc`/`fgetc`/`getline`/`fread` yang memakai `stdin`). Deteksi dilakukan oleh `StdinDetector` yang mengabaikan komentar dan string literal, lalu disinkronkan saat file dibuka, diedit, dan dijalankan.
+
 ## [v0.0.7] - 2026-12-13
 
 ### Added

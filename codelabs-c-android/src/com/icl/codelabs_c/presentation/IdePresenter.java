@@ -8,6 +8,7 @@ import com.icl.codelabs_c.domain.port.CompilerRunner;
 import com.icl.codelabs_c.domain.port.PreferencesRepository;
 import com.icl.codelabs_c.domain.port.WorkspaceRepository;
 import com.icl.codelabs_c.domain.util.SimpleLinter;
+import com.icl.codelabs_c.domain.util.StdinDetector;
 import com.icl.codelabs_c.domain.util.TccDiagnosticParser;
 import com.icl.codelabs_c.presentation.IdeContract.OutputType;
 import com.icl.codelabs_c.presentation.theme.ThemePalette;
@@ -140,6 +141,7 @@ public final class IdePresenter implements IdeContract.Presenter, CompilerRunner
             isDirty = nowDirty;
             view.updateFileHeader(activeFile.getName(), isDirty);
         }
+        view.setTerminalInputEnabled(StdinDetector.usesStdin(currentText));
     }
 
     @Override
@@ -159,6 +161,7 @@ public final class IdePresenter implements IdeContract.Presenter, CompilerRunner
             return;
         }
         persistActiveFile(false);
+        view.setTerminalInputEnabled(StdinDetector.usesStdin(activeFile.getContent()));
         stderrLineBuffer.setLength(0);
         runDiagnostics.clear();
         view.updateDiagnostics(Collections.emptyList());
@@ -483,6 +486,7 @@ public final class IdePresenter implements IdeContract.Presenter, CompilerRunner
         isDirty = false;
         prefs.setLastOpenedFile(fileName);
         view.displaySourceFile(activeFile);
+        view.setTerminalInputEnabled(StdinDetector.usesStdin(savedContent));
         refreshTabs();
     }
 

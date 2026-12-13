@@ -26,6 +26,7 @@ public interface IdeContract {
         String readEditorContent();
         void setEditorContent(String content);
         void setRunningState(boolean running);
+        void setTerminalInputEnabled(boolean enabled);
         void setTerminalStatus(String status);
         void clearTerminal();
         void ensureTerminalVisible();

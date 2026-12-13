@@ -16,6 +16,7 @@ import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -63,6 +64,7 @@ public final class TerminalPanelView extends LinearLayout {
     private final TextView promptView;
     private final EditText inputField;
     private final TextView sendBtn;
+    private boolean inputEnabled = true;
 
     private static final int MAX_BUFFER_CHARS = 100_000;
     private static final int TRIM_TO_CHARS = 80_000;
@@ -195,6 +197,8 @@ public final class TerminalPanelView extends LinearLayout {
         inputRow.addView(sendBtn);
 
         addView(inputRow, UiFactory.matchWrap());
+
+        setInputEnabled(false);
     }
 
     private void attachDiagnosticTapListener(Context context, Listener listener) {
@@ -256,9 +260,36 @@ public final class TerminalPanelView extends LinearLayout {
     }
 
     private void submitInput(Listener listener) {
+        if (!inputEnabled) return;
         String text = inputField.getText().toString();
         inputField.setText("");
         listener.onSendInput(text);
+    }
+
+    /**
+     * Kolom input hanya aktif saat kode C memakai scanf/fgets/getchar dan
+     * sejenisnya. Saat tidak dipakai, kolom tetap terlihat tetapi dinonaktifkan
+     * agar tidak mengundang pengguna mengetik ke program yang tidak membaca
+     * stdin.
+     */
+    public void setInputEnabled(boolean enabled) {
+        if (inputEnabled == enabled) return;
+        inputEnabled = enabled;
+        inputField.setEnabled(enabled);
+        sendBtn.setEnabled(enabled);
+        inputField.setHint(enabled
+                ? "Ketik input (scanf)..."
+                : "Kode ini tidak memakai input");
+        inputRow.setAlpha(enabled ? 1f : 0.5f);
+        if (!enabled) {
+            inputField.setText("");
+            inputField.clearFocus();
+            InputMethodManager imm = (InputMethodManager) getContext()
+                    .getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null && inputField.getWindowToken() != null) {
+                imm.hideSoftInputFromWindow(inputField.getWindowToken(), 0);
+            }
+        }
     }
 
     public void setDiagnostics(List<CompilerDiagnostic> newDiagnostics) {

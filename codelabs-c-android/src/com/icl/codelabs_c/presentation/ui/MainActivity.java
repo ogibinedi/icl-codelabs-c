@@ -645,6 +645,11 @@ public final class MainActivity extends Activity implements IdeContract.View {
     }
 
     @Override
+    public void setTerminalInputEnabled(boolean enabled) {
+        terminalPanel.setInputEnabled(enabled);
+    }
+
+    @Override
     public void setTerminalStatus(String status) {
         terminalPanel.setStatus(status);
     }
