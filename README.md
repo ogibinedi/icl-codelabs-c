@@ -2,17 +2,17 @@
 
 Minimalist native Android C IDE powered by **TinyCC (`tcc -run`)** — built directly on Android (Termux) with zero Gradle overhead, 100% offline compilation, and an interactive terminal for `printf` / `scanf`.
 
-- **Version**: `v0.0.6` ([Changelog](CHANGELOG.md))
+- **Version**: `v0.0.7` ([Changelog](CHANGELOG.md))
 - **Package**: `com.icl.codelabs_c`
 - **Target ABI**: `arm64-v8a` (Android 7.0+ / API 24–34)
 - **APK Size**: ~2.5 MB (includes TinyCC binary + standard C headers)
 
 <p align="left">
   <a href="https://github.com/ogibinedi/icl-codelabs-c/raw/main/codelabs-c-android/CodelabsC-arm64.apk">
-    <img src="https://img.shields.io/badge/Download_APK-v0.0.6-008800?style=for-the-badge&logo=android&logoColor=white" alt="Download APK v0.0.6" />
+    <img src="https://img.shields.io/badge/Download_APK-v0.0.7-008800?style=for-the-badge&logo=android&logoColor=white" alt="Download APK v0.0.7" />
   </a>
   <a href="CHANGELOG.md">
-    <img src="https://img.shields.io/badge/Changelog-v0.0.6-555555?style=for-the-badge&logo=github&logoColor=white" alt="Changelog" />
+    <img src="https://img.shields.io/badge/Changelog-v0.0.7-555555?style=for-the-badge&logo=github&logoColor=white" alt="Changelog" />
   </a>
   <a href="codelabs_bahasa_c.pdf">
     <img src="https://img.shields.io/badge/Ebook_PDF-Belajar_Bahasa_C-AA0000?style=for-the-badge&logo=adobeacrobatreader&logoColor=white" alt="Download Codelabs C Ebook (PDF)" />

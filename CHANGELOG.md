@@ -2,6 +2,13 @@
 
 All notable changes to **Codelabs C** are documented in this file.
 
+## [v0.0.7] - 2026-12-13
+
+### Added
+- **Lightweight Linter for Unused / Uninitialized Variables**:
+  - Added `SimpleLinter` (`domain/util`), a conservative text-based checker that reports local scalar variables that are declared but never used, or read before being assigned. TinyCC has no `-Wunused-variable` / `-Wuninitialized`, so these cases previously produced no warning at all.
+  - Findings are emitted as `file.c:LINE: warning: [lint] ...` lines through the existing `TccDiagnosticParser` path, so they get gutter highlights and tap-to-jump like TinyCC warnings. Active only when the compiler warnings toggle is on (`IdePresenter`).
+
 ## [v0.0.6] - 2026-12-09
 
 ### Added
