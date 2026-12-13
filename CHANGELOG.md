@@ -2,6 +2,11 @@
 
 All notable changes to **Codelabs C** are documented in this file.
 
+## [v0.0.7] - 2026-12-13
+
+### Added
+- **SimpleLinter**: TinyCC tidak punya `-Wunused-variable` maupun `-Wuninitialized`, jadi `SimpleLinter` memindai isi editor dan melaporkan dua kasus paling umum sebagai warning gaya `tcc` (`file:line: warning: [lint] ...`), sehingga `TccDiagnosticParser` bisa menandai gutter dan mendukung tap-to-jump. Linter hanya berjalan saat toggle warnings aktif.
+
 ## [v0.0.6] - 2026-12-09
 
 ### Added
